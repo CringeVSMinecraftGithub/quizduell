@@ -97,21 +97,18 @@ export class RedisNotConfiguredError extends Error {
   }
 }
 
+function cleanEnv(raw: string | undefined): string {
+  return (raw ?? '').trim().replace(/^["']+|["']+$/g, '').trim();
+}
+
 export function getStore(): KvStore {
   if (initialized && cachedRedis) {
     return cachedRedis;
   }
 
-  const url = (
-    process.env.UPSTASH_REDIS_REST_URL ||
-    process.env.KV_REST_API_URL ||
-    ''
-  ).trim();
-  const token = (
-    process.env.UPSTASH_REDIS_REST_TOKEN ||
-    process.env.KV_REST_API_TOKEN ||
-    ''
-  ).trim();
+  const url = cleanEnv(process.env.UPSTASH_REDIS_REST_URL) || cleanEnv(process.env.KV_REST_API_URL);
+  const token =
+    cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN) || cleanEnv(process.env.KV_REST_API_TOKEN);
 
   if (url && token) {
     const client = new Redis({ url, token });

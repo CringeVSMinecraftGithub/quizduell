@@ -125,7 +125,8 @@ function parseAcceptedAnswers(raw: unknown): string[] {
 
 function normalizePathname(rawUrl: string | undefined): string {
   const parsed = new URL(rawUrl ?? '/', 'http://localhost');
-  let p = parsed.pathname;
+  const rewrittenPath = parsed.searchParams.get('__path');
+  let p = rewrittenPath !== null ? `/api/${rewrittenPath.replace(/^\/+/, '')}` : parsed.pathname;
   if (p.length > 1 && p.endsWith('/')) p = p.slice(0, -1);
   return p;
 }
@@ -545,7 +546,14 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
       sendJson(res, 500, { error: err.message });
       return;
     }
+    const msg = err instanceof Error ? err.message : '';
     console.error('API Error:', err);
+    if (/WRONGPASS|UNAUTHORIZED|NOAUTH|Upstash|fetch failed/i.test(msg)) {
+      sendJson(res, 500, {
+        error: 'Verbindung zu Upstash Redis fehlgeschlagen. Bitte prüfe URL und Token in Vercel.',
+      });
+      return;
+    }
     sendJson(res, 500, { error: 'Interner Serverfehler.' });
   }
 }

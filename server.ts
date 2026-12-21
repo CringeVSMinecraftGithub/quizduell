@@ -1,6 +1,6 @@
 import express from 'express';
 import http from 'node:http';
-import apiHandler from './api/index.ts';
+import apiHandler from './server-api/index.ts';
 
 const PORT = Number(process.env.PORT ?? 3000);
 

@@ -1,0 +1,2154 @@
+// src/types.ts
+var POINT_VALUES = [100, 200, 300, 500];
+
+// lib/redis.ts
+import { Redis } from "@upstash/redis";
+var memStrings = /* @__PURE__ */ new Map();
+var memHashes = /* @__PURE__ */ new Map();
+function isExpired(entry) {
+  return entry.expiresAt !== null && Date.now() >= entry.expiresAt;
+}
+var memoryStore = {
+  async get(key) {
+    const entry = memStrings.get(key);
+    if (!entry) return null;
+    if (isExpired(entry)) {
+      memStrings.delete(key);
+      return null;
+    }
+    return structuredClone(entry.value);
+  },
+  async set(key, value, opts) {
+    const existing = memStrings.get(key);
+    if (existing && isExpired(existing)) {
+      memStrings.delete(key);
+    }
+    if (opts?.nx && memStrings.has(key)) {
+      return null;
+    }
+    const expiresAt = opts?.ex ? Date.now() + opts.ex * 1e3 : null;
+    memStrings.set(key, { value: structuredClone(value), expiresAt });
+    return "OK";
+  },
+  async del(...keys) {
+    let removed = 0;
+    for (const k of keys) {
+      if (memStrings.delete(k)) removed++;
+      if (memHashes.delete(k)) removed++;
+    }
+    return removed;
+  },
+  async hget(key, field) {
+    const h = memHashes.get(key);
+    if (!h || !h.has(field)) return null;
+    return structuredClone(h.get(field));
+  },
+  async hset(key, map) {
+    let h = memHashes.get(key);
+    if (!h) {
+      h = /* @__PURE__ */ new Map();
+      memHashes.set(key, h);
+    }
+    let added = 0;
+    for (const [f, v] of Object.entries(map)) {
+      if (!h.has(f)) added++;
+      h.set(f, structuredClone(v));
+    }
+    return added;
+  },
+  async hdel(key, ...fields) {
+    const h = memHashes.get(key);
+    if (!h) return 0;
+    let removed = 0;
+    for (const f of fields) {
+      if (h.delete(f)) removed++;
+    }
+    return removed;
+  },
+  async hgetall(key) {
+    const h = memHashes.get(key);
+    if (!h || h.size === 0) return null;
+    const obj = {};
+    for (const [f, v] of h.entries()) {
+      obj[f] = structuredClone(v);
+    }
+    return obj;
+  }
+};
+var cachedRedis = null;
+var initialized = false;
+var RedisNotConfiguredError = class extends Error {
+  constructor() {
+    super("Upstash Redis ist nicht konfiguriert. Bitte verbinde die Datenbank in Vercel unter Storage.");
+    this.name = "RedisNotConfiguredError";
+  }
+};
+function cleanEnv(raw) {
+  return (raw ?? "").trim().replace(/^["']+|["']+$/g, "").trim();
+}
+function getStore() {
+  if (initialized && cachedRedis) {
+    return cachedRedis;
+  }
+  const url = cleanEnv(process.env.UPSTASH_REDIS_REST_URL) || cleanEnv(process.env.KV_REST_API_URL);
+  const token = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN) || cleanEnv(process.env.KV_REST_API_TOKEN);
+  if (url && token) {
+    const client = new Redis({ url, token });
+    cachedRedis = {
+      get: (key) => client.get(key),
+      set: async (key, value, opts) => {
+        if (opts?.ex && opts?.nx) {
+          const res = await client.set(key, value, { ex: opts.ex, nx: true });
+          return res === "OK" ? "OK" : null;
+        }
+        if (opts?.ex) {
+          await client.set(key, value, { ex: opts.ex });
+          return "OK";
+        }
+        if (opts?.nx) {
+          const res = await client.set(key, value, { nx: true });
+          return res === "OK" ? "OK" : null;
+        }
+        await client.set(key, value);
+        return "OK";
+      },
+      del: (...keys) => keys.length > 0 ? client.del(...keys) : Promise.resolve(0),
+      hget: (key, field) => client.hget(key, field),
+      hset: (key, map) => client.hset(key, map),
+      hdel: (key, ...fields) => fields.length > 0 ? client.hdel(key, ...fields) : Promise.resolve(0),
+      hgetall: (key) => client.hgetall(key)
+    };
+    initialized = true;
+    return cachedRedis;
+  }
+  if (process.env.VERCEL || process.env.NODE_ENV === "production") {
+    throw new RedisNotConfiguredError();
+  }
+  cachedRedis = memoryStore;
+  initialized = true;
+  return cachedRedis;
+}
+
+// lib/seed.ts
+var SEED_DATA = [
+  {
+    id: "cat_abkuerzungen",
+    name: "Abk\xFCrzungen",
+    questions: [
+      {
+        points: 100,
+        prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Ez. B.\u201C?",
+        answer: "zum Beispiel",
+        acceptedAnswers: ["zum Beispiel", "z.b.", "zum beispiel"]
+      },
+      {
+        points: 200,
+        prompt: "Wof\xFCr steht \u201Ed. h.\u201C?",
+        answer: "das hei\xDFt",
+        acceptedAnswers: ["das hei\xDFt", "das heisst", "das heist"]
+      },
+      {
+        points: 300,
+        prompt: "Wof\xFCr steht die Abk\xFCrzung \u201EFAQ\u201C im Internet?",
+        answer: "Frequently Asked Questions",
+        acceptedAnswers: ["Frequently Asked Questions", "H\xE4ufig gestellte Fragen", "Haeufig gestellte Fragen"]
+      },
+      {
+        points: 500,
+        prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Eu. a. m.\u201C?",
+        answer: "und anderes mehr",
+        acceptedAnswers: ["und anderes mehr", "und andere mehr", "und \xE4hnliches mehr"]
+      }
+    ]
+  },
+  {
+    id: "cat_geografie",
+    name: "Geografie",
+    questions: [
+      {
+        points: 100,
+        prompt: "Wie hei\xDFt die Hauptstadt von Frankreich?",
+        answer: "Paris",
+        acceptedAnswers: ["Paris"]
+      },
+      {
+        points: 200,
+        prompt: "Welcher Fluss flie\xDFt direkt durch Wien, Budapest und Belgrad?",
+        answer: "Donau",
+        acceptedAnswers: ["Donau", "Die Donau"]
+      },
+      {
+        points: 300,
+        prompt: "In welchem Land liegt die antike Stadt Petra?",
+        answer: "Jordanien",
+        acceptedAnswers: ["Jordanien"]
+      },
+      {
+        points: 500,
+        prompt: "Wie hei\xDFt die Hauptstadt von Kasachstan?",
+        answer: "Astana",
+        acceptedAnswers: ["Astana", "Nur-Sultan", "Nursultan"]
+      }
+    ]
+  },
+  {
+    id: "cat_film_serien",
+    name: "Film & Serien",
+    questions: [
+      {
+        points: 100,
+        prompt: "Wie hei\xDFt der Zauberlehrling mit der Blitz-Narbe auf der Stirn?",
+        answer: "Harry Potter",
+        acceptedAnswers: ["Harry Potter", "Potter"]
+      },
+      {
+        points: 200,
+        prompt: "In welcher fiktiven Stadt lebt die gelbe Familie Simpson?",
+        answer: "Springfield",
+        acceptedAnswers: ["Springfield"]
+      },
+      {
+        points: 300,
+        prompt: "Wie hei\xDFt der Regisseur von \u201EInception\u201C, \u201EInterstellar\u201C und \u201EOppenheimer\u201C?",
+        answer: "Christopher Nolan",
+        acceptedAnswers: ["Christopher Nolan", "Nolan"]
+      },
+      {
+        points: 500,
+        prompt: "Welcher Film gewann als erster nicht-englischsprachiger Film den Oscar f\xFCr den besten Film?",
+        answer: "Parasite",
+        acceptedAnswers: ["Parasite", "Gisaengchung"]
+      }
+    ]
+  },
+  {
+    id: "cat_sport",
+    name: "Sport",
+    questions: [
+      {
+        points: 100,
+        prompt: "Wie viele Spieler einer Fu\xDFballmannschaft stehen regul\xE4r gleichzeitig auf dem Feld?",
+        answer: "11",
+        acceptedAnswers: ["11", "elf"]
+      },
+      {
+        points: 200,
+        prompt: "In welcher Sportart gibt es den Begriff \u201EGrand Slam\u201C nicht nur einmal, sondern vier gro\xDFe Turniere pro Jahr?",
+        answer: "Tennis",
+        acceptedAnswers: ["Tennis", "Golf"]
+      },
+      {
+        points: 300,
+        prompt: "Welches Land gewann die erste Fu\xDFball-Weltmeisterschaft im Jahr 1930?",
+        answer: "Uruguay",
+        acceptedAnswers: ["Uruguay"]
+      },
+      {
+        points: 500,
+        prompt: "Wie viele Meter betr\xE4gt die exakte offizielle Distanz eines Marathonlaufs?",
+        answer: "42195",
+        acceptedAnswers: ["42195", "42.195", "42,195", "42195 meter", "42,195 km", "42.195 km", "42195m"]
+      }
+    ]
+  },
+  {
+    id: "cat_wissenschaft",
+    name: "Wissenschaft",
+    questions: [
+      {
+        points: 100,
+        prompt: "Welches chemische Element hat das Symbol \u201EO\u201C?",
+        answer: "Sauerstoff",
+        acceptedAnswers: ["Sauerstoff", "Oxygen"]
+      },
+      {
+        points: 200,
+        prompt: "Welcher Planet in unserem Sonnensystem wird als der \u201ERote Planet\u201C bezeichnet?",
+        answer: "Mars",
+        acceptedAnswers: ["Mars", "Der Mars"]
+      },
+      {
+        points: 300,
+        prompt: "Wie hei\xDFt das h\xE4rteste nat\xFCrlich vorkommende Mineral auf der Mohs-Skala?",
+        answer: "Diamant",
+        acceptedAnswers: ["Diamant", "Der Diamant"]
+      },
+      {
+        points: 500,
+        prompt: "Welches Organ im menschlichen K\xF6rper produziert das Hormon Insulin?",
+        answer: "Bauchspeicheldr\xFCse",
+        acceptedAnswers: ["Bauchspeicheldr\xFCse", "Bauchspeicheldruese", "Pankreas"]
+      }
+    ]
+  },
+  {
+    id: "cat_allgemeinwissen",
+    name: "Allgemeinwissen",
+    questions: [
+      {
+        points: 100,
+        prompt: "Wie viele Minuten hat eine halbe Stunde?",
+        answer: "30",
+        acceptedAnswers: ["30", "drei\xDFig", "dreissig", "30 minuten"]
+      },
+      {
+        points: 200,
+        prompt: "In welcher Stadt steht das ber\xFChmte Brandenburger Tor?",
+        answer: "Berlin",
+        acceptedAnswers: ["Berlin"]
+      },
+      {
+        points: 300,
+        prompt: "Aus welchem Land stammt urspr\xFCnglich die Erfindung des Kompasses?",
+        answer: "China",
+        acceptedAnswers: ["China"]
+      },
+      {
+        points: 500,
+        prompt: "In welchem Jahr fiel die Berliner Mauer?",
+        answer: "1989",
+        acceptedAnswers: ["1989"]
+      }
+    ]
+  },
+  {
+    id: "cat_musik",
+    name: "Musik",
+    questions: [
+      {
+        points: 100,
+        prompt: "Wie viele Saiten hat eine klassische Standard-Gitarre?",
+        answer: "6",
+        acceptedAnswers: ["6", "sechs"]
+      },
+      {
+        points: 200,
+        prompt: "Welche britische Band sang den Welthit \u201EBohemian Rhapsody\u201C?",
+        answer: "Queen",
+        acceptedAnswers: ["Queen"]
+      },
+      {
+        points: 300,
+        prompt: "Wie viele wei\xDFe Tasten besitzt ein modernes Standard-Klavier mit 88 Tasten?",
+        answer: "52",
+        acceptedAnswers: ["52", "zweiundf\xFCnfzig", "zweiundfuenfzig"]
+      },
+      {
+        points: 500,
+        prompt: "Aus welchem Land stammt der Komponist Edvard Grieg?",
+        answer: "Norwegen",
+        acceptedAnswers: ["Norwegen"]
+      }
+    ]
+  },
+  {
+    id: "cat_technik",
+    name: "Technik & Gaming",
+    questions: [
+      {
+        points: 100,
+        prompt: "Wie hei\xDFt der rote Klempner mit M\xFCtze aus den Nintendo-Spielen?",
+        answer: "Mario",
+        acceptedAnswers: ["Mario", "Super Mario"]
+      },
+      {
+        points: 200,
+        prompt: "Wof\xFCr steht die Abk\xFCrzung \u201ECPU\u201C in einem Computer?",
+        answer: "Central Processing Unit",
+        acceptedAnswers: ["Central Processing Unit", "Zentraleinheit", "Prozessor"]
+      },
+      {
+        points: 300,
+        prompt: "In welchem Jahr erschien das erste iPhone von Apple?",
+        answer: "2007",
+        acceptedAnswers: ["2007"]
+      },
+      {
+        points: 500,
+        prompt: "Wie hei\xDFt das Computerspiel, in dem man Bl\xF6cke abbaut und gegen Creeper k\xE4mpft, mit dem Erfinder \u201ENotch\u201C?",
+        answer: "Minecraft",
+        acceptedAnswers: ["Minecraft"]
+      }
+    ]
+  }
+];
+function buildSeedRecords() {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const categories = [];
+  const questions = [];
+  SEED_DATA.forEach((spec, idx) => {
+    categories.push({
+      id: spec.id,
+      name: spec.name,
+      order: idx,
+      createdAt: now
+    });
+    spec.questions.forEach((q, qIdx) => {
+      questions.push({
+        id: `q_${spec.id}_${q.points}_${qIdx}`,
+        categoryId: spec.id,
+        points: q.points,
+        prompt: q.prompt,
+        answer: q.answer,
+        acceptedAnswers: q.acceptedAnswers,
+        createdAt: now
+      });
+    });
+  });
+  return { categories, questions };
+}
+
+// lib/utils.ts
+import crypto from "node:crypto";
+function hashPassword(password) {
+  return new Promise((resolve, reject) => {
+    const salt = crypto.randomBytes(16).toString("hex");
+    crypto.scrypt(password, salt, 64, (err, derivedKey) => {
+      if (err) reject(err);
+      else resolve(`${salt}:${derivedKey.toString("hex")}`);
+    });
+  });
+}
+function verifyPassword(password, storedHash) {
+  return new Promise((resolve, reject) => {
+    const parts = storedHash.split(":");
+    if (parts.length !== 2) return resolve(false);
+    const [salt, keyHex] = parts;
+    if (!salt || !keyHex) return resolve(false);
+    crypto.scrypt(password, salt, 64, (err, derivedKey) => {
+      if (err) return reject(err);
+      const keyBuf = Buffer.from(keyHex, "hex");
+      if (keyBuf.length !== derivedKey.length) return resolve(false);
+      resolve(crypto.timingSafeEqual(keyBuf, derivedKey));
+    });
+  });
+}
+function generateSessionToken() {
+  return crypto.randomBytes(32).toString("base64url");
+}
+function hashSessionToken(token) {
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+function generateId(prefix) {
+  return `${prefix}_${crypto.randomBytes(6).toString("hex")}`;
+}
+function generateRoomCode() {
+  const digits = "0123456789";
+  let code = "";
+  for (let i = 0; i < 6; i++) {
+    code += digits[crypto.randomInt(0, digits.length)];
+  }
+  return code;
+}
+function normalizeAnswer(raw) {
+  return raw.trim().toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[„“"'`´.,!?;:()\[\]{}\-_/\\]/g, " ").replace(/\s+/g, " ").trim().replace(/^(der|die|das|ein|eine|einer|eines|dem|den|the|a|an)\s+/i, "").trim();
+}
+function isAnswerMatch(submitted, acceptedAnswers, primaryAnswer) {
+  const normSub = normalizeAnswer(submitted);
+  if (!normSub) return false;
+  const candidates = [primaryAnswer, ...acceptedAnswers].map((a) => normalizeAnswer(a)).filter(Boolean);
+  for (const cand of candidates) {
+    if (normSub === cand) return true;
+  }
+  const compactSub = normSub.replace(/\s+/g, "");
+  for (const cand of candidates) {
+    const compactCand = cand.replace(/\s+/g, "");
+    if (compactSub === compactCand) return true;
+  }
+  return false;
+}
+function parseCookieHeader(header) {
+  const cookies = {};
+  if (!header) return cookies;
+  const pairs = header.split(";");
+  for (const pair of pairs) {
+    const eq = pair.indexOf("=");
+    if (eq === -1) continue;
+    const key = pair.slice(0, eq).trim();
+    const val = pair.slice(eq + 1).trim();
+    if (key) {
+      try {
+        cookies[key] = decodeURIComponent(val);
+      } catch {
+        cookies[key] = val;
+      }
+    }
+  }
+  return cookies;
+}
+function sanitizeString(val, maxLen) {
+  if (typeof val !== "string") return "";
+  return val.trim().slice(0, maxLen);
+}
+
+// lib/db.ts
+var KEY_USERS = "qd:users";
+var KEY_USERNAMES = "qd:usernames";
+var KEY_CATEGORIES = "qd:categories";
+var KEY_QUESTIONS = "qd:questions";
+var KEY_SEEDED = "qd:seeded";
+var KEY_ADMIN_CLAIMED = "qd:admin_claimed";
+var sessionKey = (tokenHash) => `qd:session:${tokenHash}`;
+var SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
+function parseRecord(raw) {
+  if (!raw) return null;
+  if (typeof raw === "string") {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  return raw;
+}
+function toPublicUser(u) {
+  return {
+    id: u.id,
+    name: u.name,
+    username: u.username,
+    isAdmin: u.isAdmin,
+    createdAt: u.createdAt
+  };
+}
+var RedisDatabase = class {
+  async ensureSeeded() {
+    const store = getStore();
+    const flag = await store.get(KEY_SEEDED);
+    if (flag === "1") return;
+    const claimed = await store.set(KEY_SEEDED, "1", { nx: true });
+    if (claimed !== "OK") return;
+    const seeded = buildSeedRecords();
+    const catMap = {};
+    for (const c of seeded.categories) catMap[c.id] = c;
+    const qMap = {};
+    for (const q of seeded.questions) qMap[q.id] = q;
+    await Promise.all([store.hset(KEY_CATEGORIES, catMap), store.hset(KEY_QUESTIONS, qMap)]);
+  }
+  // --- Users ---
+  async createUser(name, username, password) {
+    await this.ensureSeeded();
+    const store = getStore();
+    const usernameLower = username.toLowerCase();
+    const existingId = await store.hget(KEY_USERNAMES, usernameLower);
+    if (existingId) {
+      throw new Error("USERNAME_EXISTS");
+    }
+    const passwordHash = await hashPassword(password);
+    const claimedAdmin = await store.set(KEY_ADMIN_CLAIMED, "1", { nx: true });
+    const isAdmin = claimedAdmin === "OK";
+    const user = {
+      id: generateId("usr"),
+      name,
+      username,
+      usernameLower,
+      passwordHash,
+      isAdmin,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    await store.hset(KEY_USERS, { [user.id]: user });
+    await store.hset(KEY_USERNAMES, { [usernameLower]: user.id });
+    return toPublicUser(user);
+  }
+  async getUserByUsername(username) {
+    const store = getStore();
+    const userId = await store.hget(KEY_USERNAMES, username.toLowerCase());
+    if (!userId) return null;
+    return this.getUserById(userId);
+  }
+  async getUserById(id) {
+    const store = getStore();
+    const raw = await store.hget(KEY_USERS, id);
+    return parseRecord(raw);
+  }
+  async listStoredUsers() {
+    const store = getStore();
+    const all = await store.hgetall(KEY_USERS);
+    if (!all) return [];
+    const list = [];
+    for (const v of Object.values(all)) {
+      const parsed = parseRecord(v);
+      if (parsed) list.push(parsed);
+    }
+    return list.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+  async listPublicUsers() {
+    const users = await this.listStoredUsers();
+    return users.map(toPublicUser);
+  }
+  async hasAdminUser() {
+    const users = await this.listStoredUsers();
+    return users.some((u) => u.isAdmin);
+  }
+  toPublic(u) {
+    return toPublicUser(u);
+  }
+  async updateUserProfile(userId, updates) {
+    const store = getStore();
+    const user = await this.getUserById(userId);
+    if (!user) return null;
+    if (updates.name !== void 0) user.name = updates.name;
+    if (updates.newPassword) {
+      user.passwordHash = await hashPassword(updates.newPassword);
+    }
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return toPublicUser(user);
+  }
+  async adminUpdateUser(targetUserId, updates) {
+    const store = getStore();
+    const user = await this.getUserById(targetUserId);
+    if (!user) return { error: "NOT_FOUND" };
+    if (updates.isAdmin === false && user.isAdmin) {
+      const all = await this.listStoredUsers();
+      const adminCount = all.filter((u) => u.isAdmin).length;
+      if (adminCount <= 1) return { error: "LAST_ADMIN" };
+    }
+    if (updates.name !== void 0) user.name = updates.name;
+    if (typeof updates.isAdmin === "boolean") user.isAdmin = updates.isAdmin;
+    if (updates.newPassword) {
+      user.passwordHash = await hashPassword(updates.newPassword);
+    }
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return { user: toPublicUser(user) };
+  }
+  async deleteUser(targetUserId) {
+    const store = getStore();
+    const user = await this.getUserById(targetUserId);
+    if (!user) return { ok: false, error: "NOT_FOUND" };
+    if (user.isAdmin) {
+      const all = await this.listStoredUsers();
+      const adminCount = all.filter((u) => u.isAdmin).length;
+      if (adminCount <= 1) return { ok: false, error: "LAST_ADMIN" };
+    }
+    await Promise.all([
+      store.hdel(KEY_USERS, user.id),
+      store.hdel(KEY_USERNAMES, user.usernameLower)
+    ]);
+    return { ok: true };
+  }
+  // --- Sessions ---
+  async createSession(rawToken, userId) {
+    const store = getStore();
+    const tokenHash = hashSessionToken(rawToken);
+    const session = {
+      userId,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    await store.set(sessionKey(tokenHash), session, { ex: SESSION_TTL_SECONDS });
+  }
+  async getUserBySessionToken(rawToken) {
+    if (!rawToken) return null;
+    const store = getStore();
+    const tokenHash = hashSessionToken(rawToken);
+    const raw = await store.get(sessionKey(tokenHash));
+    const session = parseRecord(raw);
+    if (!session?.userId) return null;
+    const user = await this.getUserById(session.userId);
+    return user ? toPublicUser(user) : null;
+  }
+  async deleteSession(rawToken) {
+    if (!rawToken) return;
+    const store = getStore();
+    await store.del(sessionKey(hashSessionToken(rawToken)));
+  }
+  // --- Categories ---
+  async listCategories() {
+    await this.ensureSeeded();
+    const store = getStore();
+    const all = await store.hgetall(KEY_CATEGORIES);
+    if (!all) return [];
+    const list = [];
+    for (const v of Object.values(all)) {
+      const parsed = parseRecord(v);
+      if (parsed) list.push(parsed);
+    }
+    return list.sort((a, b) => a.order - b.order);
+  }
+  async createCategory(name) {
+    const store = getStore();
+    const existing = await this.listCategories();
+    const maxOrder = existing.reduce((m, c) => Math.max(m, c.order), -1);
+    const cat = {
+      id: generateId("cat"),
+      name,
+      order: maxOrder + 1,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    await store.hset(KEY_CATEGORIES, { [cat.id]: cat });
+    return cat;
+  }
+  async updateCategory(id, name) {
+    const store = getStore();
+    const raw = await store.hget(KEY_CATEGORIES, id);
+    const cat = parseRecord(raw);
+    if (!cat) return null;
+    cat.name = name;
+    await store.hset(KEY_CATEGORIES, { [cat.id]: cat });
+    return cat;
+  }
+  async deleteCategory(id) {
+    const store = getStore();
+    const existing = await store.hget(KEY_CATEGORIES, id);
+    if (!existing) return false;
+    await store.hdel(KEY_CATEGORIES, id);
+    const questions = await this.listQuestions();
+    const toDelete = questions.filter((q) => q.categoryId === id).map((q) => q.id);
+    if (toDelete.length > 0) {
+      await store.hdel(KEY_QUESTIONS, ...toDelete);
+    }
+    return true;
+  }
+  // --- Questions ---
+  async listQuestions() {
+    await this.ensureSeeded();
+    const store = getStore();
+    const all = await store.hgetall(KEY_QUESTIONS);
+    if (!all) return [];
+    const list = [];
+    for (const v of Object.values(all)) {
+      const parsed = parseRecord(v);
+      if (parsed) list.push(parsed);
+    }
+    return list;
+  }
+  async getQuestionsByCategory(categoryId) {
+    const all = await this.listQuestions();
+    return all.filter((q) => q.categoryId === categoryId);
+  }
+  async createQuestion(input) {
+    const store = getStore();
+    const cat = await store.hget(KEY_CATEGORIES, input.categoryId);
+    if (!cat) return null;
+    const deduped = Array.from(
+      new Set([input.answer, ...input.acceptedAnswers].map((s) => s.trim()).filter(Boolean))
+    );
+    const q = {
+      id: generateId("q"),
+      categoryId: input.categoryId,
+      points: input.points,
+      prompt: input.prompt,
+      answer: input.answer,
+      acceptedAnswers: deduped,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    await store.hset(KEY_QUESTIONS, { [q.id]: q });
+    return q;
+  }
+  async updateQuestion(id, input) {
+    const store = getStore();
+    const raw = await store.hget(KEY_QUESTIONS, id);
+    const q = parseRecord(raw);
+    if (!q) return null;
+    if (input.categoryId !== void 0) {
+      const cat = await store.hget(KEY_CATEGORIES, input.categoryId);
+      if (!cat) return null;
+      q.categoryId = input.categoryId;
+    }
+    if (input.points !== void 0) q.points = input.points;
+    if (input.prompt !== void 0) q.prompt = input.prompt;
+    if (input.answer !== void 0) q.answer = input.answer;
+    if (input.acceptedAnswers !== void 0) {
+      q.acceptedAnswers = Array.from(
+        new Set([q.answer, ...input.acceptedAnswers].map((s) => s.trim()).filter(Boolean))
+      );
+    }
+    await store.hset(KEY_QUESTIONS, { [q.id]: q });
+    return q;
+  }
+  async deleteQuestion(id) {
+    const store = getStore();
+    const existing = await store.hget(KEY_QUESTIONS, id);
+    if (!existing) return false;
+    await store.hdel(KEY_QUESTIONS, id);
+    return true;
+  }
+};
+var db = new RedisDatabase();
+
+// lib/gameManager.ts
+var MAX_MEMBERS = 8;
+var MAX_TEAM_SIZE = 4;
+var ROOM_TTL_SECONDS = 60 * 60 * 24;
+var WRONG_REVIEW_MS = 8500;
+var BUZZ_WINDOW_MS = 12e3;
+var RESOLVED_DISPLAY_MS = 3200;
+var PRESENCE_STALE_MS = 12e3;
+var roomKey = (code) => `qd:room:${code}`;
+var userRoomKey = (userId) => `qd:user_room:${userId}`;
+var buzzLockKey = (code, cellKey, attemptCount) => `qd:buzz:${code}:${cellKey}:${attemptCount}`;
+function parseRoom(raw) {
+  if (!raw) return null;
+  if (typeof raw === "string") {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  return raw;
+}
+function createTeamState(id, name, lives) {
+  return {
+    id,
+    name,
+    score: 0,
+    lives,
+    maxLives: lives,
+    challengeAvailable: true
+  };
+}
+function emitBanner(room, text, tone) {
+  room.lastEventBanner = { text, tone, id: generateId("bn") };
+}
+function getPlayingMembers(room) {
+  return room.members.filter((m) => m.isPlaying);
+}
+function getActorIdForMember(room, member) {
+  if (!member.isPlaying) return null;
+  if (room.settings.mode === "team") return member.team;
+  return member.userId;
+}
+function getActorLabel(room, actorId) {
+  if (room.settings.mode === "team") {
+    return actorId === "red" ? room.teams.red.name : room.teams.blue.name;
+  }
+  return room.members.find((m) => m.userId === actorId)?.name ?? "Spieler";
+}
+function getActorAvatarNames(room, actorId) {
+  if (room.settings.mode === "team") {
+    return room.members.filter((m2) => m2.isPlaying && m2.team === actorId).map((m2) => m2.name);
+  }
+  const m = room.members.find((item) => item.userId === actorId);
+  return m ? [m.name] : [];
+}
+function getActorLives(room, actorId) {
+  if (room.settings.mode === "team") {
+    return actorId === "red" ? room.teams.red.lives : room.teams.blue.lives;
+  }
+  return room.members.find((m) => m.userId === actorId)?.lives ?? 0;
+}
+function isActorChallengeAvailable(room, actorId) {
+  if (room.settings.mode === "team") {
+    return actorId === "red" ? room.teams.red.challengeAvailable : room.teams.blue.challengeAvailable;
+  }
+  return room.members.find((m) => m.userId === actorId)?.challengeAvailable ?? false;
+}
+function setActorChallengeAvailable(room, actorId, val) {
+  if (room.settings.mode === "team") {
+    if (actorId === "red") room.teams.red.challengeAvailable = val;
+    else room.teams.blue.challengeAvailable = val;
+    return;
+  }
+  const m = room.members.find((item) => item.userId === actorId);
+  if (m) m.challengeAvailable = val;
+}
+function adjustActorScoreAndLives(room, actorId, scoreDelta, livesDelta) {
+  if (room.settings.mode === "team") {
+    const team = actorId === "red" ? room.teams.red : room.teams.blue;
+    team.score += scoreDelta;
+    team.lives = Math.max(0, Math.min(team.maxLives, team.lives + livesDelta));
+    return;
+  }
+  const m = room.members.find((item) => item.userId === actorId);
+  if (m) {
+    m.score += scoreDelta;
+    m.lives = Math.max(0, Math.min(m.maxLives, m.lives + livesDelta));
+  }
+}
+function getAliveActorIds(room) {
+  return room.turnOrder.filter((id) => getActorLives(room, id) > 0);
+}
+function getEligibleStealActorIds(room, attempted) {
+  return getAliveActorIds(room).filter((id) => !attempted.includes(id));
+}
+function autoBalanceTeams(room) {
+  const playing = getPlayingMembers(room);
+  let redCount = 0;
+  let blueCount = 0;
+  playing.forEach((m) => {
+    if (m.team === "red" && redCount < MAX_TEAM_SIZE) redCount++;
+    else if (m.team === "blue" && blueCount < MAX_TEAM_SIZE) blueCount++;
+    else m.team = null;
+  });
+  playing.forEach((m) => {
+    if (!m.team) {
+      if (redCount <= blueCount && redCount < MAX_TEAM_SIZE) {
+        m.team = "red";
+        redCount++;
+      } else {
+        m.team = "blue";
+        blueCount++;
+      }
+    }
+  });
+  room.members.forEach((m) => {
+    if (!m.isPlaying) m.team = null;
+  });
+}
+function nextColorIndex(room) {
+  const used = new Set(room.members.map((m) => m.colorIndex));
+  for (let i = 0; i < MAX_MEMBERS; i++) {
+    if (!used.has(i)) return i;
+  }
+  return room.members.length % MAX_MEMBERS;
+}
+function buildRankings(room) {
+  if (room.settings.mode === "team") {
+    return ["red", "blue"].map((id) => {
+      const team = room.teams[id];
+      const memberNames = room.members.filter((m) => m.isPlaying && m.team === id).map((m) => m.name);
+      return {
+        actorId: id,
+        label: team.name,
+        score: team.score,
+        lives: team.lives,
+        maxLives: team.maxLives,
+        memberNames,
+        team: id
+      };
+    }).sort((a, b) => b.score - a.score || b.lives - a.lives);
+  }
+  return getPlayingMembers(room).map((m) => ({
+    actorId: m.userId,
+    label: m.name,
+    score: m.score,
+    lives: m.lives,
+    maxLives: m.maxLives,
+    memberNames: [m.name],
+    colorIndex: m.colorIndex
+  })).sort((a, b) => b.score - a.score || b.lives - a.lives);
+}
+function getStartReadiness(room, allCats) {
+  const playing = getPlayingMembers(room);
+  if (playing.length < 2) {
+    return { allReady: false, reason: "Mindestens 2 aktive Spieler werden ben\xF6tigt." };
+  }
+  if (room.settings.mode === "team") {
+    const redCount = playing.filter((m) => m.team === "red").length;
+    const blueCount = playing.filter((m) => m.team === "blue").length;
+    if (redCount < 1 || blueCount < 1) {
+      return { allReady: false, reason: "Jedes Team braucht mindestens 1 Spieler." };
+    }
+    if (redCount > MAX_TEAM_SIZE || blueCount > MAX_TEAM_SIZE) {
+      return { allReady: false, reason: "Maximal 4 Spieler pro Team erlaubt." };
+    }
+  }
+  const notReady = playing.filter((m) => !m.ready);
+  if (notReady.length > 0) {
+    return {
+      allReady: false,
+      reason: `Warte auf Bereit: ${notReady.map((m) => m.name).join(", ")}`
+    };
+  }
+  const chosenCats = room.settings.selectedCategoryIds.filter(
+    (id) => allCats.some((c) => c.id === id)
+  );
+  if (chosenCats.length < 1) {
+    return { allReady: false, reason: "Mindestens eine Kategorie muss gew\xE4hlt sein." };
+  }
+  return { allReady: true, reason: null };
+}
+function markCellSolved(room, cellKey, actorId, outcome) {
+  const cell = room.board.find((c) => c.key === cellKey);
+  if (!cell) return;
+  cell.used = true;
+  cell.outcome = outcome;
+  cell.solvedByActorId = actorId;
+  cell.solvedByLabel = actorId ? getActorLabel(room, actorId) : null;
+}
+function revealUnansweredAndClose(room, aq, nowMs) {
+  markCellSolved(room, aq.cellKey, null, "unanswered");
+  aq.stage = "resolved";
+  aq.revealedAnswer = aq.sourceQuestion.answer;
+  aq.deadlineMs = nowMs + RESOLVED_DISPLAY_MS;
+  aq.statusMessage = `Niemand wusste es. Richtige Antwort: ${aq.sourceQuestion.answer}`;
+}
+function advanceAfterWrong(room, aq, nowMs) {
+  const eligible = getEligibleStealActorIds(room, aq.attemptedActorIds);
+  if (eligible.length > 0) {
+    aq.stage = "buzz_open";
+    aq.deadlineMs = nowMs + BUZZ_WINDOW_MS;
+    aq.challengeReviewerUserId = null;
+    aq.challengeReviewerName = null;
+  } else {
+    revealUnansweredAndClose(room, aq, nowMs);
+  }
+}
+function processWrongOutcome(room, aq, submitted, byName, wasTimeout, nowMs) {
+  const penalty = Math.floor(aq.points / 2);
+  adjustActorScoreAndLives(room, aq.actorId, -penalty, -1);
+  if (!aq.attemptedActorIds.includes(aq.actorId)) {
+    aq.attemptedActorIds.push(aq.actorId);
+  }
+  aq.lastSubmittedAnswer = submitted || null;
+  aq.lastSubmittedByName = byName;
+  aq.lastWasTimeout = wasTimeout;
+  aq.lastWasCorrect = false;
+  const canChallenge = !wasTimeout && submitted.length > 0 && isActorChallengeAvailable(room, aq.actorId);
+  if (canChallenge) {
+    aq.stage = "wrong_review";
+    aq.deadlineMs = nowMs + WRONG_REVIEW_MS;
+    aq.statusMessage = `Falsch! -${penalty} Punkte & -1 Leben f\xFCr ${aq.actorLabel}.`;
+    emitBanner(room, `${aq.actorLabel} liegt falsch (-${penalty} Pkt).`, "error");
+  } else {
+    aq.statusMessage = wasTimeout ? `Zeit abgelaufen! -${penalty} Punkte & -1 Leben f\xFCr ${aq.actorLabel}.` : `Falsch! -${penalty} Punkte & -1 Leben f\xFCr ${aq.actorLabel}.`;
+    emitBanner(
+      room,
+      `${aq.actorLabel}: ${wasTimeout ? "Zeit abgelaufen" : "Falsch"} (-${penalty} Pkt).`,
+      "error"
+    );
+    advanceAfterWrong(room, aq, nowMs);
+  }
+}
+function finishActiveQuestion(room) {
+  const aq = room.activeQuestion;
+  const prevOriginal = aq?.originalActorId ?? null;
+  room.activeQuestion = null;
+  const remainingCells = room.board.some((c) => !c.used);
+  const aliveActors = getAliveActorIds(room);
+  if (!remainingCells || aliveActors.length <= 1) {
+    room.phase = "gameover";
+    const winner = buildRankings(room)[0];
+    emitBanner(
+      room,
+      winner ? `Spiel vorbei! ${winner.label} gewinnt!` : "Spiel vorbei!",
+      "success"
+    );
+    return;
+  }
+  const startIdx = prevOriginal ? Math.max(0, room.turnOrder.indexOf(prevOriginal)) : room.turnIndex;
+  for (let step = 1; step <= room.turnOrder.length; step++) {
+    const candidateIdx = (startIdx + step) % room.turnOrder.length;
+    const candidateId = room.turnOrder[candidateIdx];
+    if (getActorLives(room, candidateId) > 0) {
+      room.turnIndex = candidateIdx;
+      if (candidateIdx <= startIdx) room.roundNumber++;
+      break;
+    }
+  }
+}
+function advanceRoomTimers(room, nowMs) {
+  let changed = false;
+  for (let i = 0; i < 4; i++) {
+    const aq = room.activeQuestion;
+    if (!aq || aq.deadlineMs === null || nowMs < aq.deadlineMs) break;
+    if (aq.stage === "answering") {
+      processWrongOutcome(room, aq, "", "Zeit abgelaufen", true, nowMs);
+      changed = true;
+    } else if (aq.stage === "wrong_review") {
+      advanceAfterWrong(room, aq, nowMs);
+      changed = true;
+    } else if (aq.stage === "buzz_open") {
+      revealUnansweredAndClose(room, aq, nowMs);
+      changed = true;
+    } else if (aq.stage === "resolved") {
+      finishActiveQuestion(room);
+      changed = true;
+    } else {
+      break;
+    }
+  }
+  return changed;
+}
+function buildSnapshotForUser(room, viewerUserId, allCats, nowMs) {
+  const host = room.members.find((m) => m.userId === room.hostUserId);
+  const turnActorId = room.phase === "playing" && room.turnOrder.length > 0 ? room.turnOrder[room.turnIndex % room.turnOrder.length] : null;
+  const { allReady, reason } = getStartReadiness(room, allCats);
+  let activeQuestion = null;
+  if (room.activeQuestion) {
+    const aq = room.activeQuestion;
+    const includeReviewAnswers = aq.stage === "challenge" && (viewerUserId === aq.challengeReviewerUserId || viewerUserId === room.hostUserId);
+    activeQuestion = {
+      cellKey: aq.cellKey,
+      categoryId: aq.categoryId,
+      categoryName: aq.categoryName,
+      points: aq.points,
+      prompt: aq.prompt,
+      stage: aq.stage,
+      originalActorId: aq.originalActorId,
+      actorId: aq.actorId,
+      actorLabel: aq.actorLabel,
+      actorAvatarNames: aq.actorAvatarNames,
+      isSteal: aq.isSteal,
+      attemptedActorIds: [...aq.attemptedActorIds],
+      deadlineMs: aq.deadlineMs,
+      lastSubmittedAnswer: aq.lastSubmittedAnswer,
+      lastSubmittedByName: aq.lastSubmittedByName,
+      lastWasTimeout: aq.lastWasTimeout,
+      lastWasCorrect: aq.lastWasCorrect,
+      revealedAnswer: aq.revealedAnswer,
+      challengeReviewerUserId: aq.challengeReviewerUserId,
+      challengeReviewerName: aq.challengeReviewerName,
+      acceptedAnswersForReview: includeReviewAnswers ? aq.sourceQuestion.acceptedAnswers : void 0,
+      statusMessage: aq.statusMessage
+    };
+  }
+  return {
+    code: room.code,
+    phase: room.phase,
+    hostUserId: room.hostUserId,
+    hostName: host?.name ?? "Host",
+    settings: { ...room.settings, selectedCategoryIds: [...room.settings.selectedCategoryIds] },
+    members: room.members.map(({ lastSeenMs, ...m }) => ({
+      ...m,
+      connected: nowMs - lastSeenMs < 2e4
+    })),
+    teams: {
+      red: { ...room.teams.red },
+      blue: { ...room.teams.blue }
+    },
+    categories: room.boardCategories.length > 0 ? room.boardCategories : allCats.filter((c) => room.settings.selectedCategoryIds.includes(c.id)).slice(0, 6).map((c) => ({ id: c.id, name: c.name })),
+    board: room.board.map((c) => ({ ...c })),
+    turnActorId,
+    turnActorLabel: turnActorId ? getActorLabel(room, turnActorId) : null,
+    activeQuestion,
+    roundNumber: room.roundNumber,
+    rankings: buildRankings(room),
+    serverTimeMs: nowMs,
+    canSwitchToTeam: room.members.length >= 3,
+    allReadyToStart: allReady,
+    startBlockReason: reason,
+    lastEventBanner: room.lastEventBanner
+  };
+}
+async function loadRoom(code) {
+  const store = getStore();
+  const raw = await store.get(roomKey(code));
+  return parseRoom(raw);
+}
+async function saveRoom(room) {
+  const store = getStore();
+  room.version = (room.version ?? 0) + 1;
+  await store.set(roomKey(room.code), room, { ex: ROOM_TTL_SECONDS });
+}
+var gameManager = {
+  async getUserActiveRoomCode(userId) {
+    const store = getStore();
+    const code = await store.get(userRoomKey(userId));
+    if (!code) return null;
+    const room = await loadRoom(code);
+    if (!room || !room.members.some((m) => m.userId === userId)) {
+      await store.del(userRoomKey(userId));
+      return null;
+    }
+    return code;
+  },
+  async roomExists(code) {
+    const room = await loadRoom(code);
+    return room !== null;
+  },
+  async createRoomForUser(user) {
+    const store = getStore();
+    const cats = await db.listCategories();
+    const defaultCatIds = cats.slice(0, 6).map((c) => c.id);
+    let code = generateRoomCode();
+    for (let i = 0; i < 40; i++) {
+      const exists = await store.get(roomKey(code));
+      if (!exists) break;
+      code = generateRoomCode();
+    }
+    const nowMs = Date.now();
+    const room = {
+      code,
+      version: 1,
+      phase: "lobby",
+      hostUserId: user.id,
+      settings: {
+        mode: "ffa",
+        answerTimeSec: 25,
+        livesPerActor: 3,
+        selectedCategoryIds: defaultCatIds,
+        hostPlays: false
+      },
+      members: [
+        {
+          userId: user.id,
+          name: user.name,
+          username: user.username,
+          isHost: true,
+          isPlaying: false,
+          ready: false,
+          connected: true,
+          lastSeenMs: nowMs,
+          team: null,
+          colorIndex: 0,
+          score: 0,
+          lives: 3,
+          maxLives: 3,
+          challengeAvailable: true
+        }
+      ],
+      teams: {
+        red: createTeamState("red", "Team Rot", 3),
+        blue: createTeamState("blue", "Team Blau", 3)
+      },
+      boardCategories: [],
+      boardQuestions: {},
+      board: [],
+      turnOrder: [],
+      turnIndex: 0,
+      activeQuestion: null,
+      roundNumber: 1,
+      lastEventBanner: null
+    };
+    await store.set(roomKey(code), room, { ex: ROOM_TTL_SECONDS });
+    await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
+    return code;
+  },
+  async getRoomSnapshot(code, user) {
+    const room = await loadRoom(code);
+    if (!room) return { error: `Raum \u201E${code}\u201C existiert nicht.`, status: 404 };
+    const member = room.members.find((m) => m.userId === user.id);
+    if (!member) {
+      return { error: "Du bist kein Mitglied dieses Raums.", status: 403 };
+    }
+    const nowMs = Date.now();
+    let dirty = advanceRoomTimers(room, nowMs);
+    if (nowMs - member.lastSeenMs > PRESENCE_STALE_MS) {
+      member.lastSeenMs = nowMs;
+      member.connected = true;
+      dirty = true;
+    }
+    if (dirty) {
+      await saveRoom(room);
+    }
+    const allCats = await db.listCategories();
+    return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
+  },
+  async joinRoom(code, user) {
+    const store = getStore();
+    const room = await loadRoom(code);
+    if (!room) return { error: `Raum \u201E${code}\u201C existiert nicht.`, status: 404 };
+    const nowMs = Date.now();
+    advanceRoomTimers(room, nowMs);
+    const existing = room.members.find((m) => m.userId === user.id);
+    if (existing) {
+      existing.connected = true;
+      existing.lastSeenMs = nowMs;
+      existing.name = user.name;
+      await saveRoom(room);
+      await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
+      const allCats2 = await db.listCategories();
+      return { room: buildSnapshotForUser(room, user.id, allCats2, nowMs) };
+    }
+    if (room.phase !== "lobby") {
+      return { error: "Dieses Spiel l\xE4uft bereits.", status: 409 };
+    }
+    if (room.members.length >= MAX_MEMBERS) {
+      return { error: "Dieser Raum ist bereits voll (maximal 8 Personen).", status: 409 };
+    }
+    const newMember = {
+      userId: user.id,
+      name: user.name,
+      username: user.username,
+      isHost: false,
+      isPlaying: true,
+      ready: false,
+      connected: true,
+      lastSeenMs: nowMs,
+      team: null,
+      colorIndex: nextColorIndex(room),
+      score: 0,
+      lives: room.settings.livesPerActor,
+      maxLives: room.settings.livesPerActor,
+      challengeAvailable: true
+    };
+    room.members.push(newMember);
+    if (room.settings.mode === "team") {
+      autoBalanceTeams(room);
+    }
+    emitBanner(room, `${user.name} ist beigetreten.`, "info");
+    await saveRoom(room);
+    await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
+    const allCats = await db.listCategories();
+    return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
+  },
+  async leaveRoom(code, user) {
+    const store = getStore();
+    await store.del(userRoomKey(user.id));
+    const room = await loadRoom(code);
+    if (!room) return { ok: true };
+    const idx = room.members.findIndex((m) => m.userId === user.id);
+    if (idx === -1) return { ok: true };
+    const leaving = room.members[idx];
+    if (room.phase === "lobby") {
+      room.members.splice(idx, 1);
+      if (room.members.length === 0) {
+        await store.del(roomKey(code));
+        return { ok: true };
+      }
+      if (leaving.isHost) {
+        room.members[0].isHost = true;
+        room.hostUserId = room.members[0].userId;
+        if (!room.settings.hostPlays) {
+          room.members[0].isPlaying = false;
+          room.members[0].team = null;
+        }
+      }
+      if (room.members.length < 3 && room.settings.mode === "team") {
+        room.settings.mode = "ffa";
+        room.members.forEach((m) => {
+          m.team = null;
+        });
+      }
+      emitBanner(room, `${leaving.name} hat den Raum verlassen.`, "info");
+      await saveRoom(room);
+    } else {
+      leaving.connected = false;
+      leaving.lastSeenMs = 0;
+      await saveRoom(room);
+    }
+    return { ok: true };
+  },
+  async performAction(code, user, msg) {
+    const type = typeof msg.type === "string" ? msg.type : "";
+    if (type === "room:leave") {
+      await this.leaveRoom(code, user);
+      return { left: true };
+    }
+    const room = await loadRoom(code);
+    if (!room) return { error: "Raum wurde nicht gefunden.", status: 404 };
+    const member = room.members.find((m) => m.userId === user.id);
+    if (!member) return { error: "Du bist kein Mitglied dieses Raums.", status: 403 };
+    const nowMs = Date.now();
+    advanceRoomTimers(room, nowMs);
+    member.lastSeenMs = nowMs;
+    member.connected = true;
+    const allCats = await db.listCategories();
+    switch (type) {
+      case "lobby:set_ready": {
+        if (room.phase !== "lobby" || !member.isPlaying) break;
+        member.ready = Boolean(msg.ready);
+        break;
+      }
+      case "lobby:set_team": {
+        if (room.phase !== "lobby" || room.settings.mode !== "team" || !member.isPlaying) break;
+        const team = msg.team === "red" || msg.team === "blue" ? msg.team : null;
+        if (!team) break;
+        const targetCount = room.members.filter(
+          (m) => m.isPlaying && m.team === team && m.userId !== member.userId
+        ).length;
+        if (targetCount >= MAX_TEAM_SIZE) {
+          return { error: `In diesem Team sind bereits maximal ${MAX_TEAM_SIZE} Spieler.`, status: 409 };
+        }
+        member.team = team;
+        member.ready = false;
+        break;
+      }
+      case "lobby:update_settings": {
+        if (room.phase !== "lobby") break;
+        if (room.hostUserId !== user.id) {
+          return { error: "Nur der Host darf Einstellungen \xE4ndern.", status: 403 };
+        }
+        if (typeof msg.hostPlays === "boolean") {
+          room.settings.hostPlays = msg.hostPlays;
+          const host = room.members.find((m) => m.userId === room.hostUserId);
+          if (host) {
+            host.isPlaying = msg.hostPlays;
+            host.ready = false;
+            if (!msg.hostPlays) host.team = null;
+          }
+          if (room.settings.mode === "team") autoBalanceTeams(room);
+        }
+        if (msg.mode === "ffa" || msg.mode === "team") {
+          if (msg.mode === "team" && room.members.length < 3) {
+            return { error: "Team-Modus ist erst ab 3 Personen in der Lobby verf\xFCgbar.", status: 400 };
+          }
+          room.settings.mode = msg.mode;
+          if (msg.mode === "team") autoBalanceTeams(room);
+          else {
+            room.members.forEach((m) => {
+              m.team = null;
+            });
+          }
+        }
+        if (typeof msg.answerTimeSec === "number" && Number.isFinite(msg.answerTimeSec)) {
+          room.settings.answerTimeSec = Math.max(10, Math.min(90, Math.round(msg.answerTimeSec)));
+        }
+        if (typeof msg.livesPerActor === "number" && Number.isFinite(msg.livesPerActor)) {
+          const lives = Math.max(1, Math.min(6, Math.round(msg.livesPerActor)));
+          room.settings.livesPerActor = lives;
+          room.members.forEach((m) => {
+            m.lives = lives;
+            m.maxLives = lives;
+          });
+          room.teams.red.lives = lives;
+          room.teams.red.maxLives = lives;
+          room.teams.blue.lives = lives;
+          room.teams.blue.maxLives = lives;
+        }
+        if (Array.isArray(msg.selectedCategoryIds)) {
+          const validIds = new Set(allCats.map((c) => c.id));
+          const clean = msg.selectedCategoryIds.filter((id) => typeof id === "string" && validIds.has(id)).slice(0, 6);
+          if (clean.length > 0) {
+            room.settings.selectedCategoryIds = Array.from(new Set(clean));
+          }
+        }
+        break;
+      }
+      case "lobby:start": {
+        if (room.phase !== "lobby") break;
+        if (room.hostUserId !== user.id) {
+          return { error: "Nur der Host darf das Spiel starten.", status: 403 };
+        }
+        const { allReady, reason } = getStartReadiness(room, allCats);
+        if (!allReady) {
+          return { error: reason ?? "Noch nicht alle bereit.", status: 400 };
+        }
+        const chosenCats = room.settings.selectedCategoryIds.map((id) => allCats.find((c) => c.id === id)).filter((c) => Boolean(c)).slice(0, 6);
+        if (chosenCats.length === 0) {
+          return { error: "Keine Kategorien verf\xFCgbar.", status: 400 };
+        }
+        const allQuestions = await db.listQuestions();
+        room.boardCategories = chosenCats.map((c) => ({ id: c.id, name: c.name }));
+        room.boardQuestions = {};
+        room.board = [];
+        for (const cat of chosenCats) {
+          for (const pts of POINT_VALUES) {
+            const pool = allQuestions.filter((q) => q.categoryId === cat.id && q.points === pts);
+            const key = `${cat.id}_${pts}`;
+            if (pool.length === 0) {
+              room.board.push({
+                key,
+                categoryId: cat.id,
+                points: pts,
+                used: true,
+                solvedByActorId: null,
+                solvedByLabel: null,
+                outcome: null
+              });
+            } else {
+              const picked = pool[Math.floor(Math.random() * pool.length)];
+              room.boardQuestions[key] = {
+                cellKey: key,
+                categoryId: cat.id,
+                categoryName: cat.name,
+                points: pts,
+                prompt: picked.prompt,
+                answer: picked.answer,
+                acceptedAnswers: picked.acceptedAnswers
+              };
+              room.board.push({
+                key,
+                categoryId: cat.id,
+                points: pts,
+                used: false,
+                solvedByActorId: null,
+                solvedByLabel: null,
+                outcome: null
+              });
+            }
+          }
+        }
+        const lives = room.settings.livesPerActor;
+        room.members.forEach((m) => {
+          m.score = 0;
+          m.lives = lives;
+          m.maxLives = lives;
+          m.challengeAvailable = true;
+        });
+        room.teams.red = createTeamState("red", "Team Rot", lives);
+        room.teams.blue = createTeamState("blue", "Team Blau", lives);
+        room.turnOrder = room.settings.mode === "team" ? ["red", "blue"] : getPlayingMembers(room).map((m) => m.userId);
+        room.turnIndex = 0;
+        room.roundNumber = 1;
+        room.activeQuestion = null;
+        room.phase = "playing";
+        const firstLabel = getActorLabel(room, room.turnOrder[0]);
+        emitBanner(room, `Das Spiel startet! ${firstLabel} beginnt.`, "info");
+        break;
+      }
+      case "game:pick_cell": {
+        if (room.phase !== "playing") break;
+        if (room.activeQuestion) {
+          return { error: "Es l\xE4uft gerade schon eine Frage.", status: 409 };
+        }
+        const cellKey = typeof msg.cellKey === "string" ? msg.cellKey : "";
+        const actorId = getActorIdForMember(room, member);
+        const turnActorId = room.turnOrder[room.turnIndex % room.turnOrder.length];
+        if (!actorId || actorId !== turnActorId) {
+          return { error: "Du bist gerade nicht an der Reihe.", status: 403 };
+        }
+        const cell = room.board.find((c) => c.key === cellKey);
+        const q = room.boardQuestions[cellKey];
+        if (!cell || cell.used || !q) {
+          return { error: "Dieses Feld ist bereits gespielt.", status: 409 };
+        }
+        room.activeQuestion = {
+          sourceQuestion: q,
+          cellKey: q.cellKey,
+          categoryId: q.categoryId,
+          categoryName: q.categoryName,
+          points: q.points,
+          prompt: q.prompt,
+          stage: "answering",
+          originalActorId: actorId,
+          actorId,
+          actorLabel: getActorLabel(room, actorId),
+          actorAvatarNames: getActorAvatarNames(room, actorId),
+          isSteal: false,
+          attemptedActorIds: [],
+          deadlineMs: nowMs + room.settings.answerTimeSec * 1e3,
+          lastSubmittedAnswer: null,
+          lastSubmittedByName: null,
+          lastWasTimeout: false,
+          lastWasCorrect: null,
+          revealedAnswer: null,
+          challengeReviewerUserId: null,
+          challengeReviewerName: null,
+          statusMessage: null
+        };
+        break;
+      }
+      case "game:submit_answer": {
+        if (room.phase !== "playing" || !room.activeQuestion) break;
+        const aq = room.activeQuestion;
+        if (aq.stage !== "answering") break;
+        const actorId = getActorIdForMember(room, member);
+        if (!actorId || actorId !== aq.actorId) {
+          return { error: "Nur die aktive Person oder das aktive Team darf antworten.", status: 403 };
+        }
+        const rawAnswer = typeof msg.answer === "string" ? msg.answer.slice(0, 180) : "";
+        const answer = rawAnswer.trim();
+        if (!answer) {
+          return { error: "Bitte gib eine Antwort ein.", status: 400 };
+        }
+        const correct = isAnswerMatch(answer, aq.sourceQuestion.acceptedAnswers, aq.sourceQuestion.answer);
+        if (correct) {
+          adjustActorScoreAndLives(room, actorId, aq.points, 0);
+          markCellSolved(room, aq.cellKey, actorId, "correct");
+          aq.stage = "resolved";
+          aq.lastSubmittedAnswer = answer;
+          aq.lastSubmittedByName = member.name;
+          aq.lastWasCorrect = true;
+          aq.lastWasTimeout = false;
+          aq.revealedAnswer = aq.sourceQuestion.answer;
+          aq.deadlineMs = nowMs + RESOLVED_DISPLAY_MS;
+          aq.statusMessage = `Richtig! +${aq.points} Punkte f\xFCr ${aq.actorLabel}.`;
+          emitBanner(room, `${aq.actorLabel} antwortet richtig (+${aq.points})!`, "success");
+        } else {
+          processWrongOutcome(room, aq, answer, member.name, false, nowMs);
+        }
+        break;
+      }
+      case "game:skip_wrong_review": {
+        if (!room.activeQuestion || room.activeQuestion.stage !== "wrong_review") break;
+        const aq = room.activeQuestion;
+        const actorId = getActorIdForMember(room, member);
+        if (user.id === room.hostUserId || actorId === aq.actorId) {
+          advanceAfterWrong(room, aq, nowMs);
+        }
+        break;
+      }
+      case "game:challenge": {
+        if (!room.activeQuestion || room.activeQuestion.stage !== "wrong_review") break;
+        const aq = room.activeQuestion;
+        const actorId = getActorIdForMember(room, member);
+        if (!actorId || actorId !== aq.actorId) {
+          return { error: "Nur die Person/das Team mit der falschen Antwort darf challengen.", status: 403 };
+        }
+        if (!isActorChallengeAvailable(room, actorId)) {
+          return { error: "Kein Challenge-Joker mehr verf\xFCgbar.", status: 409 };
+        }
+        const hostMember = room.members.find((m) => m.userId === room.hostUserId);
+        const hostActorId = hostMember ? getActorIdForMember(room, hostMember) : null;
+        let reviewer = hostMember && hostActorId !== actorId ? hostMember : void 0;
+        if (!reviewer) {
+          reviewer = room.members.find(
+            (m) => m.isPlaying && getActorIdForMember(room, m) !== actorId
+          );
+        }
+        if (!reviewer) reviewer = hostMember;
+        aq.stage = "challenge";
+        aq.deadlineMs = null;
+        aq.challengeReviewerUserId = reviewer?.userId ?? room.hostUserId;
+        aq.challengeReviewerName = reviewer?.name ?? "Host";
+        aq.statusMessage = `Challenge! ${aq.challengeReviewerName} pr\xFCft die Antwort manuell.`;
+        emitBanner(room, `${aq.actorLabel} zieht den Challenge-Joker!`, "info");
+        break;
+      }
+      case "game:resolve_challenge": {
+        if (!room.activeQuestion || room.activeQuestion.stage !== "challenge") break;
+        const aq = room.activeQuestion;
+        if (user.id !== aq.challengeReviewerUserId && user.id !== room.hostUserId) {
+          return { error: "Nur der pr\xFCfende Host darf diese Challenge entscheiden.", status: 403 };
+        }
+        const approved = Boolean(msg.approved);
+        if (approved) {
+          const penalty = Math.floor(aq.points / 2);
+          adjustActorScoreAndLives(room, aq.actorId, penalty + aq.points, 1);
+          setActorChallengeAvailable(room, aq.actorId, true);
+          markCellSolved(room, aq.cellKey, aq.actorId, "correct");
+          aq.stage = "resolved";
+          aq.lastWasCorrect = true;
+          aq.revealedAnswer = aq.sourceQuestion.answer;
+          aq.deadlineMs = nowMs + RESOLVED_DISPLAY_MS;
+          aq.statusMessage = `Challenge angenommen! +${aq.points} Punkte & Joker bleibt erhalten.`;
+          emitBanner(room, `Challenge f\xFCr ${aq.actorLabel} angenommen!`, "success");
+        } else {
+          setActorChallengeAvailable(room, aq.actorId, false);
+          aq.statusMessage = `Challenge abgelehnt! Der Joker von ${aq.actorLabel} ist verbraucht.`;
+          emitBanner(room, "Challenge abgelehnt \u2013 Joker weg.", "error");
+          advanceAfterWrong(room, aq, nowMs);
+        }
+        break;
+      }
+      case "game:buzz": {
+        if (!room.activeQuestion || room.activeQuestion.stage !== "buzz_open") {
+          return { error: "Buzzer ist gerade nicht aktiv.", status: 409 };
+        }
+        const aq = room.activeQuestion;
+        const actorId = getActorIdForMember(room, member);
+        if (!actorId) {
+          return { error: "Zuschauer k\xF6nnen nicht buzzern.", status: 403 };
+        }
+        if (getActorLives(room, actorId) <= 0) {
+          return { error: "Du hast keine Leben mehr.", status: 403 };
+        }
+        if (aq.attemptedActorIds.includes(actorId)) {
+          return { error: "Ihr habt diese Frage bereits beantwortet.", status: 409 };
+        }
+        const store = getStore();
+        const lockKey = buzzLockKey(room.code, aq.cellKey, aq.attemptedActorIds.length);
+        const won = await store.set(lockKey, actorId, { nx: true, ex: 30 });
+        if (won !== "OK") {
+          return { error: "Zu langsam \u2013 jemand anderes hat schneller gebuzzert!", status: 409 };
+        }
+        aq.stage = "answering";
+        aq.actorId = actorId;
+        aq.actorLabel = getActorLabel(room, actorId);
+        aq.actorAvatarNames = getActorAvatarNames(room, actorId);
+        aq.isSteal = true;
+        aq.lastSubmittedAnswer = null;
+        aq.lastSubmittedByName = null;
+        aq.lastWasCorrect = null;
+        aq.lastWasTimeout = false;
+        aq.deadlineMs = nowMs + room.settings.answerTimeSec * 1e3;
+        aq.statusMessage = `${aq.actorLabel} hat gebuzzert und darf abstauben!`;
+        emitBanner(room, `${aq.actorLabel} hat gebuzzert!`, "info");
+        break;
+      }
+      case "game:skip_question": {
+        if (room.hostUserId !== user.id || !room.activeQuestion) break;
+        revealUnansweredAndClose(room, room.activeQuestion, nowMs);
+        break;
+      }
+      case "game:end_now": {
+        if (room.hostUserId !== user.id || room.phase !== "playing") break;
+        room.activeQuestion = null;
+        room.phase = "gameover";
+        emitBanner(room, "Host hat die Runde beendet.", "info");
+        break;
+      }
+      case "game:return_lobby": {
+        if (room.hostUserId !== user.id) break;
+        room.activeQuestion = null;
+        room.phase = "lobby";
+        room.board = [];
+        room.boardCategories = [];
+        room.boardQuestions = {};
+        room.roundNumber = 1;
+        room.members.forEach((m) => {
+          m.ready = false;
+          m.score = 0;
+          m.lives = room.settings.livesPerActor;
+          m.maxLives = room.settings.livesPerActor;
+          m.challengeAvailable = true;
+        });
+        room.teams.red = createTeamState("red", "Team Rot", room.settings.livesPerActor);
+        room.teams.blue = createTeamState("blue", "Team Blau", room.settings.livesPerActor);
+        emitBanner(room, "Zur\xFCck in der Lobby f\xFCr eine neue Runde!", "info");
+        break;
+      }
+      default:
+        return { error: "Unbekannte Aktion.", status: 400 };
+    }
+    await saveRoom(room);
+    return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
+  }
+};
+
+// server-api/index.ts
+var SESSION_COOKIE = "qd_session";
+function sendJson(res, status, payload) {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.end(JSON.stringify(payload));
+}
+function setSessionCookie(req, res, token) {
+  const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "");
+  const proto = String(req.headers["x-forwarded-proto"] ?? "");
+  const isHttps = proto === "https" || Boolean(process.env.VERCEL);
+  const isLocal = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+  if (isHttps || isLocal) {
+    res.setHeader(
+      "Set-Cookie",
+      `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_TTL_SECONDS}; HttpOnly; Secure; SameSite=None; Partitioned`
+    );
+  } else {
+    res.setHeader(
+      "Set-Cookie",
+      `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_TTL_SECONDS}; HttpOnly; SameSite=Lax`
+    );
+  }
+}
+function clearSessionCookie(res) {
+  res.setHeader(
+    "Set-Cookie",
+    `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`
+  );
+}
+async function readJsonBody(req) {
+  if (req.body && typeof req.body === "object" && !Buffer.isBuffer(req.body)) {
+    return req.body;
+  }
+  if (typeof req.body === "string") {
+    try {
+      return JSON.parse(req.body);
+    } catch {
+      return {};
+    }
+  }
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > 512 * 1024) break;
+    chunks.push(buf);
+  }
+  const text = Buffer.concat(chunks).toString("utf8");
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return {};
+  }
+}
+function checkCsrf(req) {
+  const method = (req.method ?? "GET").toUpperCase();
+  if (!["POST", "PUT", "PATCH", "DELETE"].includes(method)) return true;
+  if (req.headers["x-requested-with"] === "QuizDuell") return true;
+  const origin = req.headers.origin;
+  const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "");
+  if (origin && host) {
+    try {
+      return new URL(origin).host === host;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+async function getSession(req) {
+  const cookies = parseCookieHeader(req.headers.cookie);
+  const token = cookies[SESSION_COOKIE];
+  const user = await db.getUserBySessionToken(token);
+  return { user, token };
+}
+function parsePointValue(val) {
+  const n = Number(val);
+  if (POINT_VALUES.includes(n)) return n;
+  return null;
+}
+function parseAcceptedAnswers(raw) {
+  if (Array.isArray(raw)) {
+    return raw.filter((item) => typeof item === "string").map((s) => sanitizeString(s, 120)).filter(Boolean).slice(0, 20);
+  }
+  if (typeof raw === "string") {
+    return raw.split(/[,;\n]+/).map((s) => sanitizeString(s, 120)).filter(Boolean).slice(0, 20);
+  }
+  return [];
+}
+function normalizePathname(rawUrl) {
+  const parsed = new URL(rawUrl ?? "/", "http://localhost");
+  const rewrittenPath = parsed.searchParams.get("__path");
+  let p = rewrittenPath !== null ? `/api/${rewrittenPath.replace(/^\/+/, "")}` : parsed.pathname;
+  if (p.length > 1 && p.endsWith("/")) p = p.slice(0, -1);
+  return p;
+}
+async function handler(req, res) {
+  try {
+    const method = (req.method ?? "GET").toUpperCase();
+    const pathname = normalizePathname(req.url);
+    if (!checkCsrf(req)) {
+      sendJson(res, 403, { error: "Ung\xFCltige Anfragequelle." });
+      return;
+    }
+    if (pathname === "/api/auth/me" && method === "GET") {
+      const hasAdmin = await db.hasAdminUser();
+      const { user: user2 } = await getSession(req);
+      if (!user2) {
+        sendJson(res, 200, { user: null, activeRoomCode: null, hasAdmin });
+        return;
+      }
+      const activeRoomCode = await gameManager.getUserActiveRoomCode(user2.id);
+      sendJson(res, 200, { user: user2, activeRoomCode, hasAdmin });
+      return;
+    }
+    if (pathname === "/api/auth/register" && method === "POST") {
+      const body = await readJsonBody(req);
+      const name = sanitizeString(body.name, 40);
+      const username = sanitizeString(body.username, 28);
+      const password = typeof body.password === "string" ? body.password : "";
+      if (name.length < 2) {
+        sendJson(res, 400, { error: "Bitte gib deinen Namen ein (mindestens 2 Zeichen)." });
+        return;
+      }
+      if (!/^[a-zA-Z0-9._-]{3,28}$/.test(username)) {
+        sendJson(res, 400, {
+          error: "Benutzername: 3\u201328 Zeichen (Buchstaben, Zahlen, Punkt, Unterstrich oder Bindestrich)."
+        });
+        return;
+      }
+      if (password.length < 6 || password.length > 128) {
+        sendJson(res, 400, { error: "Passwort muss zwischen 6 und 128 Zeichen lang sein." });
+        return;
+      }
+      try {
+        const user2 = await db.createUser(name, username, password);
+        const token = generateSessionToken();
+        await db.createSession(token, user2.id);
+        setSessionCookie(req, res, token);
+        sendJson(res, 201, { user: user2, activeRoomCode: null });
+      } catch (err) {
+        if (err instanceof Error && err.message === "USERNAME_EXISTS") {
+          sendJson(res, 409, { error: "Dieser Benutzername ist bereits vergeben." });
+          return;
+        }
+        throw err;
+      }
+      return;
+    }
+    if (pathname === "/api/auth/login" && method === "POST") {
+      const body = await readJsonBody(req);
+      const username = sanitizeString(body.username, 28);
+      const password = typeof body.password === "string" ? body.password : "";
+      if (!username || !password) {
+        sendJson(res, 400, { error: "Bitte Benutzername und Passwort eingeben." });
+        return;
+      }
+      const stored = await db.getUserByUsername(username);
+      if (!stored || !await verifyPassword(password, stored.passwordHash)) {
+        sendJson(res, 401, { error: "Benutzername oder Passwort falsch." });
+        return;
+      }
+      const token = generateSessionToken();
+      await db.createSession(token, stored.id);
+      setSessionCookie(req, res, token);
+      const user2 = db.toPublic(stored);
+      const activeRoomCode = await gameManager.getUserActiveRoomCode(user2.id);
+      sendJson(res, 200, { user: user2, activeRoomCode });
+      return;
+    }
+    if (pathname === "/api/auth/logout" && method === "POST") {
+      const { token } = await getSession(req);
+      await db.deleteSession(token);
+      clearSessionCookie(res);
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+    const { user } = await getSession(req);
+    if (!user) {
+      sendJson(res, 401, { error: "Bitte melde dich zuerst an." });
+      return;
+    }
+    if (pathname === "/api/account/profile" && method === "PATCH") {
+      const body = await readJsonBody(req);
+      const currentPassword = typeof body.currentPassword === "string" ? body.currentPassword : "";
+      const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
+      const updates = {};
+      if (body.name !== void 0) {
+        const cleanName = sanitizeString(body.name, 40);
+        if (cleanName.length < 2) {
+          sendJson(res, 400, { error: "Name muss mindestens 2 Zeichen lang sein." });
+          return;
+        }
+        updates.name = cleanName;
+      }
+      if (newPassword) {
+        if (newPassword.length < 6 || newPassword.length > 128) {
+          sendJson(res, 400, { error: "Neues Passwort muss 6\u2013128 Zeichen lang sein." });
+          return;
+        }
+        const stored = await db.getUserById(user.id);
+        if (!stored) {
+          sendJson(res, 404, { error: "Account nicht gefunden." });
+          return;
+        }
+        if (!await verifyPassword(currentPassword, stored.passwordHash)) {
+          sendJson(res, 401, { error: "Aktuelles Passwort stimmt nicht." });
+          return;
+        }
+        updates.newPassword = newPassword;
+      }
+      const updated = await db.updateUserProfile(user.id, updates);
+      if (!updated) {
+        sendJson(res, 404, { error: "Account nicht gefunden." });
+        return;
+      }
+      sendJson(res, 200, { user: updated });
+      return;
+    }
+    if (pathname === "/api/categories" && method === "GET") {
+      const [cats, questions] = await Promise.all([db.listCategories(), db.listQuestions()]);
+      const categories = cats.map((c) => ({
+        ...c,
+        questionCount: questions.filter((q) => q.categoryId === c.id).length
+      }));
+      sendJson(res, 200, { categories });
+      return;
+    }
+    if (pathname === "/api/rooms" && method === "POST") {
+      const code = await gameManager.createRoomForUser(user);
+      sendJson(res, 201, { code });
+      return;
+    }
+    const roomStateMatch = pathname.match(/^\/api\/rooms\/(\d{6})\/state$/);
+    if (roomStateMatch && method === "GET") {
+      const result = await gameManager.getRoomSnapshot(roomStateMatch[1], user);
+      if (result.error) {
+        sendJson(res, result.status ?? 404, { error: result.error });
+        return;
+      }
+      sendJson(res, 200, { room: result.room });
+      return;
+    }
+    const roomJoinMatch = pathname.match(/^\/api\/rooms\/(\d{6})\/join$/);
+    if (roomJoinMatch && method === "POST") {
+      const result = await gameManager.joinRoom(roomJoinMatch[1], user);
+      if (result.error) {
+        sendJson(res, result.status ?? 400, { error: result.error });
+        return;
+      }
+      sendJson(res, 200, { room: result.room });
+      return;
+    }
+    const roomActionMatch = pathname.match(/^\/api\/rooms\/(\d{6})\/action$/);
+    if (roomActionMatch && method === "POST") {
+      const body = await readJsonBody(req);
+      const result = await gameManager.performAction(roomActionMatch[1], user, body);
+      if (result.error) {
+        sendJson(res, result.status ?? 400, { error: result.error });
+        return;
+      }
+      if (result.left) {
+        sendJson(res, 200, { left: true });
+        return;
+      }
+      sendJson(res, 200, { room: result.room });
+      return;
+    }
+    const roomExistsMatch = pathname.match(/^\/api\/rooms\/([^/]+)$/);
+    if (roomExistsMatch && method === "GET") {
+      const code = sanitizeString(roomExistsMatch[1], 10);
+      if (!/^\d{6}$/.test(code) || !await gameManager.roomExists(code)) {
+        sendJson(res, 404, { error: "Raum wurde nicht gefunden." });
+        return;
+      }
+      sendJson(res, 200, { exists: true, code });
+      return;
+    }
+    if (pathname.startsWith("/api/admin")) {
+      if (!user.isAdmin) {
+        sendJson(res, 403, { error: "Admin-Rechte erforderlich." });
+        return;
+      }
+      if (pathname === "/api/admin/overview" && method === "GET") {
+        const [users, categories, questions] = await Promise.all([
+          db.listPublicUsers(),
+          db.listCategories(),
+          db.listQuestions()
+        ]);
+        sendJson(res, 200, { users, categories, questions });
+        return;
+      }
+      const adminUserMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)$/);
+      if (adminUserMatch) {
+        const id = sanitizeString(adminUserMatch[1], 64);
+        if (method === "PATCH") {
+          const body = await readJsonBody(req);
+          const updates = {};
+          if (body.name !== void 0) {
+            const cleanName = sanitizeString(body.name, 40);
+            if (cleanName.length < 2) {
+              sendJson(res, 400, { error: "Name zu kurz." });
+              return;
+            }
+            updates.name = cleanName;
+          }
+          if (typeof body.isAdmin === "boolean") updates.isAdmin = body.isAdmin;
+          if (typeof body.newPassword === "string" && body.newPassword.length > 0) {
+            if (body.newPassword.length < 6 || body.newPassword.length > 128) {
+              sendJson(res, 400, { error: "Passwort muss 6\u2013128 Zeichen lang sein." });
+              return;
+            }
+            updates.newPassword = body.newPassword;
+          }
+          const result = await db.adminUpdateUser(id, updates);
+          if (result.error === "NOT_FOUND") {
+            sendJson(res, 404, { error: "Account nicht gefunden." });
+            return;
+          }
+          if (result.error === "LAST_ADMIN") {
+            sendJson(res, 400, { error: "Der letzte Admin kann nicht herabgestuft werden." });
+            return;
+          }
+          sendJson(res, 200, { user: result.user });
+          return;
+        }
+        if (method === "DELETE") {
+          if (id === user.id) {
+            sendJson(res, 400, { error: "Du kannst deinen eigenen Account hier nicht l\xF6schen." });
+            return;
+          }
+          const result = await db.deleteUser(id);
+          if (!result.ok) {
+            sendJson(res, result.error === "LAST_ADMIN" ? 400 : 404, {
+              error: result.error === "LAST_ADMIN" ? "Der letzte Admin kann nicht gel\xF6scht werden." : "Account nicht gefunden."
+            });
+            return;
+          }
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+      }
+      if (pathname === "/api/admin/categories" && method === "POST") {
+        const body = await readJsonBody(req);
+        const name = sanitizeString(body.name, 40);
+        if (name.length < 2) {
+          sendJson(res, 400, { error: "Kategoriename muss mindestens 2 Zeichen lang sein." });
+          return;
+        }
+        const category = await db.createCategory(name);
+        sendJson(res, 201, { category });
+        return;
+      }
+      const adminCatMatch = pathname.match(/^\/api\/admin\/categories\/([^/]+)$/);
+      if (adminCatMatch) {
+        const id = sanitizeString(adminCatMatch[1], 64);
+        if (method === "PATCH") {
+          const body = await readJsonBody(req);
+          const name = sanitizeString(body.name, 40);
+          if (name.length < 2) {
+            sendJson(res, 400, { error: "Kategoriename muss mindestens 2 Zeichen lang sein." });
+            return;
+          }
+          const category = await db.updateCategory(id, name);
+          if (!category) {
+            sendJson(res, 404, { error: "Kategorie nicht gefunden." });
+            return;
+          }
+          sendJson(res, 200, { category });
+          return;
+        }
+        if (method === "DELETE") {
+          const ok = await db.deleteCategory(id);
+          if (!ok) {
+            sendJson(res, 404, { error: "Kategorie nicht gefunden." });
+            return;
+          }
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+      }
+      if (pathname === "/api/admin/questions" && method === "POST") {
+        const body = await readJsonBody(req);
+        const categoryId = sanitizeString(body.categoryId, 64);
+        const points = parsePointValue(body.points);
+        const prompt = sanitizeString(body.prompt, 320);
+        const answer = sanitizeString(body.answer, 120);
+        const acceptedAnswers = parseAcceptedAnswers(body.acceptedAnswers);
+        if (!categoryId || !points || prompt.length < 4 || !answer) {
+          sendJson(res, 400, {
+            error: "Bitte Kategorie, Punkte (100/200/300/500), Frage und richtige Antwort ausf\xFCllen."
+          });
+          return;
+        }
+        const question = await db.createQuestion({
+          categoryId,
+          points,
+          prompt,
+          answer,
+          acceptedAnswers
+        });
+        if (!question) {
+          sendJson(res, 404, { error: "Kategorie wurde nicht gefunden." });
+          return;
+        }
+        sendJson(res, 201, { question });
+        return;
+      }
+      const adminQMatch = pathname.match(/^\/api\/admin\/questions\/([^/]+)$/);
+      if (adminQMatch) {
+        const id = sanitizeString(adminQMatch[1], 64);
+        if (method === "PATCH") {
+          const body = await readJsonBody(req);
+          const updates = {};
+          if (body.categoryId !== void 0) updates.categoryId = sanitizeString(body.categoryId, 64);
+          if (body.points !== void 0) {
+            const p = parsePointValue(body.points);
+            if (!p) {
+              sendJson(res, 400, { error: "Ung\xFCltige Punktzahl." });
+              return;
+            }
+            updates.points = p;
+          }
+          if (body.prompt !== void 0) {
+            const pr = sanitizeString(body.prompt, 320);
+            if (pr.length < 4) {
+              sendJson(res, 400, { error: "Frage zu kurz." });
+              return;
+            }
+            updates.prompt = pr;
+          }
+          if (body.answer !== void 0) {
+            const ans = sanitizeString(body.answer, 120);
+            if (!ans) {
+              sendJson(res, 400, { error: "Antwort darf nicht leer sein." });
+              return;
+            }
+            updates.answer = ans;
+          }
+          if (body.acceptedAnswers !== void 0) {
+            updates.acceptedAnswers = parseAcceptedAnswers(body.acceptedAnswers);
+          }
+          const question = await db.updateQuestion(id, updates);
+          if (!question) {
+            sendJson(res, 404, { error: "Frage nicht gefunden." });
+            return;
+          }
+          sendJson(res, 200, { question });
+          return;
+        }
+        if (method === "DELETE") {
+          const ok = await db.deleteQuestion(id);
+          if (!ok) {
+            sendJson(res, 404, { error: "Frage nicht gefunden." });
+            return;
+          }
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+      }
+    }
+    sendJson(res, 404, { error: "API-Route nicht gefunden." });
+  } catch (err) {
+    if (err instanceof RedisNotConfiguredError) {
+      sendJson(res, 500, { error: err.message });
+      return;
+    }
+    const msg = err instanceof Error ? err.message : "";
+    console.error("API Error:", err);
+    if (/WRONGPASS|UNAUTHORIZED|NOAUTH|Upstash|fetch failed/i.test(msg)) {
+      sendJson(res, 500, {
+        error: "Verbindung zu Upstash Redis fehlgeschlagen. Bitte pr\xFCfe URL und Token in Vercel."
+      });
+      return;
+    }
+    sendJson(res, 500, { error: "Interner Serverfehler." });
+  }
+}
+export {
+  handler as default
+};

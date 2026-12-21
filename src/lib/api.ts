@@ -12,12 +12,26 @@ export async function apiFetch<T>(
         ...(options.headers ?? {}),
       },
     });
-    const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    const contentType = res.headers.get('content-type') ?? '';
+    const isJson = contentType.includes('application/json');
+    const json = isJson
+      ? ((await res.json().catch(() => ({}))) as Record<string, unknown>)
+      : ({} as Record<string, unknown>);
     if (!res.ok) {
+      const serverMsg = typeof json.error === 'string' ? json.error : null;
       return {
         ok: false,
         status: res.status,
-        error: typeof json.error === 'string' ? json.error : 'Etwas ist schiefgelaufen.',
+        error:
+          serverMsg ??
+          `Serverfehler (HTTP ${res.status}). Bitte prüfe die Vercel-Logs oder die Upstash-Verbindung.`,
+      };
+    }
+    if (!isJson) {
+      return {
+        ok: false,
+        status: res.status,
+        error: 'API hat keine gültige Antwort geliefert. Bitte prüfe die Vercel-Konfiguration.',
       };
     }
     return { ok: true, data: json as T };
