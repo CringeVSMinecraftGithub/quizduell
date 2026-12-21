@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Outfit', system-ui, -apple-system, sans-serif;
+  --font-display: 'Barlow Condensed', 'Outfit', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    background-color: #060c1a;
+    color: #f1f5f9;
+    font-family: var(--font-sans);
+  }
+}
+
+.studio-bg {
+  background:
+    radial-gradient(ellipse 75% 45% at 50% 0%, rgba(225, 29, 72, 0.16), transparent 65%),
+    radial-gradient(ellipse 65% 55% at 50% 48%, rgba(29, 78, 168, 0.22), transparent 70%),
+    linear-gradient(180deg, #060b18 0%, #091326 48%, #050a16 100%);
+}
+
+.cat-tile {
+  background: linear-gradient(180deg, #cc183e 0%, #9b0b29 100%);
+  border: 1.5px solid #ff4267;
+  box-shadow: 0 0 18px rgba(225, 29, 72, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.point-tile {
+  background: linear-gradient(180deg, #21579c 0%, #13396d 100%);
+  border: 1.5px solid #3c82dc;
+  box-shadow: 0 4px 14px rgba(2, 10, 28, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.point-tile:not(:disabled):hover {
+  transform: translateY(-2px);
+  filter: brightness(1.16);
+  border-color: #7cc4ff;
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.point-tile:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+.point-tile-used {
+  background: linear-gradient(180deg, rgba(16, 30, 56, 0.55) 0%, rgba(10, 20, 40, 0.55) 100%);
+  border: 1.5px solid rgba(51, 80, 128, 0.3);
+  color: rgba(148, 163, 184, 0.35);
+}
+
+.question-modal-surface {
+  background: linear-gradient(160deg, #1d4a8a 0%, #16376b 55%, #0f264d 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.65);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.68), 0 0 38px rgba(14, 165, 233, 0.22);
+}
+
+.buzz-active {
+  background: radial-gradient(circle at 35% 30%, #ff4d6d 0%, #d90429 65%, #8a041a 100%);
+  border: 3px solid #ffb3c1;
+  box-shadow: 0 0 30px rgba(255, 42, 84, 0.8), 0 0 60px rgba(225, 29, 72, 0.45), inset 0 2px 6px rgba(255, 255, 255, 0.38);
+  animation: buzzPulse 1.15s ease-in-out infinite;
+}
+
+@keyframes buzzPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+.buzz-inactive {
+  background: radial-gradient(circle at 35% 30%, #2d384c 0%, #1b2434 75%);
+  border: 2.5px solid #4c5b75;
+  color: #7c8ca6;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .buzz-active {
+    animation: none;
+  }
+}

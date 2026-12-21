@@ -1,0 +1,171 @@
+import { useState, type FormEvent } from 'react';
+import { ArrowRight, LogOut, Plus, Settings, Shield } from 'lucide-react';
+import type { PublicUser } from '../types';
+import { apiFetch } from '../lib/api';
+import { QuizDuellLogo } from './QuizDuellLogo';
+
+interface StartScreenProps {
+  user: PublicUser;
+  activeRoomCode: string | null;
+  onEnterRoom: (code: string) => void;
+  onOpenSettings: () => void;
+  onLogout: () => void;
+}
+
+export function StartScreen({
+  user,
+  activeRoomCode,
+  onEnterRoom,
+  onOpenSettings,
+  onLogout,
+}: StartScreenProps) {
+  const [joinCode, setJoinCode] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [joining, setJoining] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleCreateRoom() {
+    setError(null);
+    setCreating(true);
+    const res = await apiFetch<{ code: string }>('/api/rooms', { method: 'POST' });
+    setCreating(false);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    onEnterRoom(res.data.code);
+  }
+
+  async function handleJoinRoom(e: FormEvent) {
+    e.preventDefault();
+    const cleaned = joinCode.replace(/\D/g, '').slice(0, 6);
+    if (cleaned.length !== 6) {
+      setError('Bitte gib einen gültigen 6-stelligen Raumcode ein.');
+      return;
+    }
+    setError(null);
+    setJoining(true);
+    const res = await apiFetch<{ exists: boolean; code: string }>(`/api/rooms/${cleaned}`);
+    setJoining(false);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    onEnterRoom(res.data.code);
+  }
+
+  return (
+    <div className="min-h-screen studio-bg flex flex-col">
+      <header className="w-full max-w-6xl mx-auto px-5 py-4 flex items-center justify-between gap-6">
+        <div className="flex items-center gap-3 shrink-0">
+          <QuizDuellLogo size="sm" />
+        </div>
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <span className="hidden sm:inline text-sm text-slate-300 whitespace-nowrap">
+            {user.name}
+            {user.isAdmin && ' · Admin'}
+          </span>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#0d1a33] border border-slate-700/80 hover:border-sky-400/70 text-sm font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {user.isAdmin ? <Shield className="w-4 h-4 text-rose-400" /> : <Settings className="w-4 h-4 text-sky-300" />}
+            <span>Einstellungen</span>
+          </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0d1a33] border border-slate-700/80 hover:border-rose-400/70 text-sm font-medium text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            title="Abmelden"
+          >
+            <LogOut className="w-4 h-4" />
+            <span className="hidden sm:inline">Abmelden</span>
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 flex flex-col items-center justify-center px-4 pb-16 pt-4">
+        <div className="mb-8 flex flex-col items-center text-center">
+          <QuizDuellLogo size="lg" />
+          <p className="mt-3 text-slate-300 text-base max-w-md">
+            Erstelle einen Raum für bis zu 8 Personen oder tritt mit einem 6-stelligen Code bei.
+          </p>
+        </div>
+
+        {activeRoomCode && (
+          <div className="w-full max-w-2xl mb-6 rounded-xl bg-sky-950/50 border border-sky-400/50 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-sm text-sky-100">
+              Du bist noch in Raum <span className="font-mono font-bold tracking-widest">{activeRoomCode}</span>.
+            </div>
+            <button
+              type="button"
+              onClick={() => onEnterRoom(activeRoomCode)}
+              className="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-bold whitespace-nowrap cursor-pointer"
+            >
+              Zurück in Raum
+            </button>
+          </div>
+        )}
+
+        <div className="w-full max-w-2xl grid grid-cols-1 md:grid-cols-2 gap-5">
+          <section className="rounded-2xl bg-[#0b162c]/95 border border-rose-500/40 p-6 flex flex-col justify-between shadow-xl">
+            <div>
+              <h2 className="text-xl font-bold text-white mb-2">Eigenen Raum erstellen</h2>
+              <p className="text-sm text-slate-300 leading-relaxed mb-6">
+                Du bist der Host und wählst aus, ob du nur moderierst oder selbst mitspielst. Ab 3 Spielern ist der Team-Modus verfügbar.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleCreateRoom}
+              disabled={creating}
+              className="w-full flex items-center justify-center gap-2 rounded-xl py-3.5 px-5 cat-tile text-white font-bold text-base cursor-pointer disabled:opacity-60 hover:brightness-110 transition-all"
+            >
+              <Plus className="w-5 h-5" />
+              {creating ? 'Raum wird erstellt…' : 'Raum erstellen'}
+            </button>
+          </section>
+
+          <section className="rounded-2xl bg-[#0b162c]/95 border border-sky-500/40 p-6 flex flex-col justify-between shadow-xl">
+            <div>
+              <h2 className="text-xl font-bold text-white mb-2">Raum beitreten</h2>
+              <p className="text-sm text-slate-300 leading-relaxed mb-4">
+                Gib den 6-stelligen Code ein, den dir der Host geschickt hat.
+              </p>
+            </div>
+            <form onSubmit={handleJoinRoom} className="space-y-3">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={joinCode}
+                onChange={(e) => {
+                  setJoinCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                  setError(null);
+                }}
+                placeholder="123456"
+                aria-label="6-stelliger Raumcode"
+                className="w-full rounded-xl bg-[#060c1a] border border-slate-600 focus:border-sky-400 focus:outline-none px-4 py-3 text-center font-mono text-2xl font-bold tracking-[0.35em] text-white placeholder-slate-600"
+              />
+              <button
+                type="submit"
+                disabled={joining || joinCode.length !== 6}
+                className="w-full flex items-center justify-center gap-2 rounded-xl py-3 px-5 point-tile text-white font-bold text-base cursor-pointer disabled:opacity-50"
+              >
+                <span>{joining ? 'Prüfe Code…' : 'Beitreten'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
+          </section>
+        </div>
+
+        {error && (
+          <div className="mt-5 w-full max-w-2xl rounded-xl bg-rose-950/75 border border-rose-500/50 px-4 py-3 text-sm text-rose-200 text-center">
+            {error}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

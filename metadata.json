@@ -1,0 +1,6 @@
+{
+  "name": "Quizduell",
+  "description": "Multiplayer-Quizspiel mit Freunden, Buzzer-Steal, Team-Modus, Challenge-Joker und Admin-Verwaltung.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
