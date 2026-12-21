@@ -1,6 +1,13 @@
-import type { CategoryRecord, PointValue, PublicUser, QuestionRecord } from '../src/types';
+import {
+  AVATAR_ICON_IDS,
+  type AvatarIconId,
+  type CategoryRecord,
+  type PointValue,
+  type PublicUser,
+  type QuestionRecord,
+} from '../src/types';
 import { getStore } from './redis';
-import { buildSeedRecords } from './seed';
+import { buildSeedRecords, SEED_VERSION } from './seed';
 import { generateId, hashPassword, hashSessionToken } from './utils';
 
 export interface StoredUser {
@@ -10,6 +17,7 @@ export interface StoredUser {
   usernameLower: string;
   passwordHash: string;
   isAdmin: boolean;
+  avatarIcon?: AvatarIconId;
   createdAt: string;
 }
 
@@ -23,6 +31,7 @@ const KEY_USERNAMES = 'qd:usernames';
 const KEY_CATEGORIES = 'qd:categories';
 const KEY_QUESTIONS = 'qd:questions';
 const KEY_SEEDED = 'qd:seeded';
+const KEY_SEED_VERSION = 'qd:seed_version';
 const KEY_ADMIN_CLAIMED = 'qd:admin_claimed';
 const sessionKey = (tokenHash: string) => `qd:session:${tokenHash}`;
 
@@ -40,12 +49,17 @@ function parseRecord<T>(raw: unknown): T | null {
   return raw as T;
 }
 
+function isValidAvatar(val: unknown): val is AvatarIconId {
+  return typeof val === 'string' && AVATAR_ICON_IDS.includes(val as AvatarIconId);
+}
+
 function toPublicUser(u: StoredUser): PublicUser {
   return {
     id: u.id,
     name: u.name,
     username: u.username,
     isAdmin: u.isAdmin,
+    avatarIcon: isValidAvatar(u.avatarIcon) ? u.avatarIcon : 'user',
     createdAt: u.createdAt,
   };
 }
@@ -53,19 +67,37 @@ function toPublicUser(u: StoredUser): PublicUser {
 class RedisDatabase {
   public async ensureSeeded(): Promise<void> {
     const store = getStore();
-    const flag = await store.get<string>(KEY_SEEDED);
-    if (flag === '1') return;
+    const currentVersion = await store.get<string>(KEY_SEED_VERSION);
+    if (String(currentVersion ?? '') === SEED_VERSION) return;
 
-    const claimed = await store.set(KEY_SEEDED, '1', { nx: true });
-    if (claimed !== 'OK') return;
+    // Additive seeding: merge missing seed categories & questions without overwriting admin edits
+    const [existingCatsRaw, existingQsRaw] = await Promise.all([
+      store.hgetall<Record<string, CategoryRecord>>(KEY_CATEGORIES),
+      store.hgetall<Record<string, QuestionRecord>>(KEY_QUESTIONS),
+    ]);
+    const existingCats = existingCatsRaw ?? {};
+    const existingQs = existingQsRaw ?? {};
 
     const seeded = buildSeedRecords();
     const catMap: Record<string, CategoryRecord> = {};
-    for (const c of seeded.categories) catMap[c.id] = c;
+    for (const c of seeded.categories) {
+      if (!existingCats[c.id]) catMap[c.id] = c;
+    }
     const qMap: Record<string, QuestionRecord> = {};
-    for (const q of seeded.questions) qMap[q.id] = q;
+    for (const q of seeded.questions) {
+      if (!existingQs[q.id]) qMap[q.id] = q;
+    }
 
-    await Promise.all([store.hset(KEY_CATEGORIES, catMap), store.hset(KEY_QUESTIONS, qMap)]);
+    const tasks: Promise<unknown>[] = [];
+    if (Object.keys(catMap).length > 0) {
+      tasks.push(store.hset(KEY_CATEGORIES, catMap));
+    }
+    if (Object.keys(qMap).length > 0) {
+      tasks.push(store.hset(KEY_QUESTIONS, qMap));
+    }
+    tasks.push(store.set(KEY_SEEDED, '1'));
+    tasks.push(store.set(KEY_SEED_VERSION, SEED_VERSION));
+    await Promise.all(tasks);
   }
 
   // --- Users ---
@@ -91,6 +123,7 @@ class RedisDatabase {
       usernameLower,
       passwordHash,
       isAdmin,
+      avatarIcon: 'user',
       createdAt: new Date().toISOString(),
     };
 
@@ -140,12 +173,15 @@ class RedisDatabase {
 
   public async updateUserProfile(
     userId: string,
-    updates: { name?: string; newPassword?: string }
+    updates: { name?: string; newPassword?: string; avatarIcon?: AvatarIconId }
   ): Promise<PublicUser | null> {
     const store = getStore();
     const user = await this.getUserById(userId);
     if (!user) return null;
     if (updates.name !== undefined) user.name = updates.name;
+    if (updates.avatarIcon !== undefined && isValidAvatar(updates.avatarIcon)) {
+      user.avatarIcon = updates.avatarIcon;
+    }
     if (updates.newPassword) {
       user.passwordHash = await hashPassword(updates.newPassword);
     }

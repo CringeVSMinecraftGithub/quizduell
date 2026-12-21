@@ -8,11 +8,11 @@ import {
   LogOut,
   Play,
   Timer,
-  User,
   Users,
 } from 'lucide-react';
 import type { PublicUser, RoomSnapshot, TeamId } from '../types';
 import { apiFetch } from '../lib/api';
+import { PlayerAvatar } from '../lib/avatars';
 import { QuizDuellLogo } from './QuizDuellLogo';
 
 interface CategoryOption {
@@ -76,19 +76,19 @@ export function LobbyView({ user, room, send, onLeave }: LobbyViewProps) {
   const spectators = room.members.filter((m) => !m.isPlaying);
 
   return (
-    <div className="min-h-screen studio-bg flex flex-col">
-      <header className="w-full max-w-6xl mx-auto px-5 py-4 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/70">
-        <div className="flex items-center gap-4">
+    <div className="min-h-dvh studio-bg flex flex-col">
+      <header className="w-full max-w-6xl mx-auto px-4 sm:px-5 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/70">
+        <div className="flex items-center gap-3 sm:gap-4">
           <QuizDuellLogo size="sm" />
           <div className="h-6 w-px bg-slate-700/80 hidden sm:block" />
           <button
             type="button"
             onClick={copyCode}
-            className="flex items-center gap-2.5 px-4 py-1.5 rounded-xl bg-[#0b162c] border border-sky-400/50 hover:border-sky-300 transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-3 sm:px-4 py-1.5 rounded-xl bg-[#0b162c] border border-sky-400/50 hover:border-sky-300 transition-colors cursor-pointer min-h-[40px]"
             title="Raumcode kopieren"
           >
-            <span className="text-xs text-slate-400 font-medium">Code</span>
-            <span className="font-mono text-xl font-bold tracking-[0.22em] text-white tabular-nums">
+            <span className="hidden sm:inline text-xs text-slate-400 font-medium">Code</span>
+            <span className="font-mono text-lg sm:text-xl font-bold tracking-[0.18em] sm:tracking-[0.22em] text-white tabular-nums">
               {room.code}
             </span>
             {copied ? (
@@ -99,14 +99,14 @@ export function LobbyView({ user, room, send, onLeave }: LobbyViewProps) {
           </button>
         </div>
 
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-slate-300 tabular-nums">
+        <div className="flex items-center gap-2.5 sm:gap-3">
+          <span className="text-xs sm:text-sm text-slate-300 tabular-nums whitespace-nowrap">
             {room.members.length}/8 Personen
           </span>
           <button
             type="button"
             onClick={onLeave}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0d1a33] border border-slate-700 hover:border-rose-400/70 text-sm font-medium text-slate-200 hover:text-white cursor-pointer whitespace-nowrap"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0d1a33] border border-slate-700 hover:border-rose-400/70 text-xs sm:text-sm font-medium text-slate-200 hover:text-white cursor-pointer whitespace-nowrap min-h-[40px]"
           >
             <LogOut className="w-4 h-4" />
             <span>Verlassen</span>
@@ -114,7 +114,7 @@ export function LobbyView({ user, room, send, onLeave }: LobbyViewProps) {
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-5 py-7 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-5 py-5 sm:py-7 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 anim-fade-up">
         {/* Left: Players / Teams view */}
         <section className={`${isHost ? 'lg:col-span-7' : 'lg:col-span-12 max-w-3xl mx-auto w-full'} space-y-5`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -176,14 +176,11 @@ export function LobbyView({ user, room, send, onLeave }: LobbyViewProps) {
                             className="flex items-center justify-between gap-2 rounded-xl bg-[#060c1a] border border-slate-800 px-3.5 py-2.5"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
-                              {m.isHost ? (
-                                <Crown className="w-4 h-4 text-amber-400 shrink-0" />
-                              ) : (
-                                <User className="w-4 h-4 text-slate-400 shrink-0" />
-                              )}
-                              <span className="font-medium text-white truncate">
+                              <PlayerAvatar icon={m.avatarIcon} size="xs" />
+                              <span className="font-medium text-white truncate flex items-center gap-1.5">
                                 {m.name}
                                 {m.userId === user.id ? ' (Du)' : ''}
+                                {m.isHost && <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
                               </span>
                             </div>
                             <span
@@ -239,17 +236,12 @@ export function LobbyView({ user, room, send, onLeave }: LobbyViewProps) {
                         className="flex items-center justify-between gap-3 py-3"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-full bg-[#132648] border border-sky-400/40 flex items-center justify-center shrink-0">
-                            {m.isHost ? (
-                              <Crown className="w-4 h-4 text-amber-400" />
-                            ) : (
-                              <User className="w-4 h-4 text-sky-200" />
-                            )}
-                          </div>
+                          <PlayerAvatar icon={m.avatarIcon} size="sm" />
                           <div className="min-w-0">
-                            <p className="font-semibold text-white truncate">
+                            <p className="font-semibold text-white truncate flex items-center gap-1.5">
                               {m.name}
                               {m.userId === user.id ? ' (Du)' : ''}
+                              {m.isHost && <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
                             </p>
                             <p className="text-xs text-slate-400 truncate">
                               @{m.username}
@@ -275,7 +267,14 @@ export function LobbyView({ user, room, send, onLeave }: LobbyViewProps) {
             <div className="rounded-xl bg-[#091224] border border-slate-800 px-4 py-3 flex flex-wrap items-center gap-3 text-sm text-slate-300">
               <Eye className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="font-medium text-slate-200">Host / Zuschauer:</span>
-              <span>{spectators.map((s) => s.name).join(', ')}</span>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {spectators.map((s) => (
+                  <span key={s.userId} className="inline-flex items-center gap-1.5 text-slate-200">
+                    <PlayerAvatar icon={s.avatarIcon} size="xs" />
+                    <span>{s.name}</span>
+                  </span>
+                ))}
+              </div>
             </div>
           )}
 

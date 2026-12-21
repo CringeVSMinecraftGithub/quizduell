@@ -1,5 +1,23 @@
 // src/types.ts
 var POINT_VALUES = [100, 200, 300, 500];
+var AVATAR_ICON_IDS = [
+  "user",
+  "zap",
+  "crown",
+  "flame",
+  "star",
+  "trophy",
+  "gamepad",
+  "brain",
+  "music",
+  "rocket",
+  "heart",
+  "shield",
+  "target",
+  "coffee",
+  "ghost",
+  "compass"
+];
 
 // lib/redis.ts
 import { Redis } from "@upstash/redis";
@@ -130,245 +148,174 @@ function getStore() {
 }
 
 // lib/seed.ts
+var SEED_VERSION = "2";
 var SEED_DATA = [
   {
     id: "cat_abkuerzungen",
     name: "Abk\xFCrzungen",
     questions: [
-      {
-        points: 100,
-        prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Ez. B.\u201C?",
-        answer: "zum Beispiel",
-        acceptedAnswers: ["zum Beispiel", "z.b.", "zum beispiel"]
-      },
-      {
-        points: 200,
-        prompt: "Wof\xFCr steht \u201Ed. h.\u201C?",
-        answer: "das hei\xDFt",
-        acceptedAnswers: ["das hei\xDFt", "das heisst", "das heist"]
-      },
-      {
-        points: 300,
-        prompt: "Wof\xFCr steht die Abk\xFCrzung \u201EFAQ\u201C im Internet?",
-        answer: "Frequently Asked Questions",
-        acceptedAnswers: ["Frequently Asked Questions", "H\xE4ufig gestellte Fragen", "Haeufig gestellte Fragen"]
-      },
-      {
-        points: 500,
-        prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Eu. a. m.\u201C?",
-        answer: "und anderes mehr",
-        acceptedAnswers: ["und anderes mehr", "und andere mehr", "und \xE4hnliches mehr"]
-      }
+      { points: 100, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Ez. B.\u201C?", answer: "zum Beispiel", acceptedAnswers: ["zum Beispiel", "z.b."] },
+      { points: 100, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Eusw.\u201C?", answer: "und so weiter", acceptedAnswers: ["und so weiter", "und so weiters"] },
+      { points: 200, prompt: "Wof\xFCr steht \u201Ed. h.\u201C?", answer: "das hei\xDFt", acceptedAnswers: ["das hei\xDFt", "das heisst", "das heist"] },
+      { points: 200, prompt: "Wof\xFCr steht \u201Ebzw.\u201C?", answer: "beziehungsweise", acceptedAnswers: ["beziehungsweise"] },
+      { points: 300, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201EFAQ\u201C im Internet?", answer: "Frequently Asked Questions", acceptedAnswers: ["Frequently Asked Questions", "H\xE4ufig gestellte Fragen", "Haeufig gestellte Fragen"] },
+      { points: 300, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201EAGB\u201C?", answer: "Allgemeine Gesch\xE4ftsbedingungen", acceptedAnswers: ["Allgemeine Gesch\xE4ftsbedingungen", "Allgemeine Geschaeftsbedingungen"] },
+      { points: 500, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Eu. a. m.\u201C?", answer: "und anderes mehr", acceptedAnswers: ["und anderes mehr", "und andere mehr", "und \xE4hnliches mehr"] },
+      { points: 500, prompt: "Wof\xFCr steht das \u201EU\u201C in \u201EUSB\u201C?", answer: "Universal", acceptedAnswers: ["Universal", "Universell", "Universal Serial Bus"] }
     ]
   },
   {
     id: "cat_geografie",
     name: "Geografie",
     questions: [
-      {
-        points: 100,
-        prompt: "Wie hei\xDFt die Hauptstadt von Frankreich?",
-        answer: "Paris",
-        acceptedAnswers: ["Paris"]
-      },
-      {
-        points: 200,
-        prompt: "Welcher Fluss flie\xDFt direkt durch Wien, Budapest und Belgrad?",
-        answer: "Donau",
-        acceptedAnswers: ["Donau", "Die Donau"]
-      },
-      {
-        points: 300,
-        prompt: "In welchem Land liegt die antike Stadt Petra?",
-        answer: "Jordanien",
-        acceptedAnswers: ["Jordanien"]
-      },
-      {
-        points: 500,
-        prompt: "Wie hei\xDFt die Hauptstadt von Kasachstan?",
-        answer: "Astana",
-        acceptedAnswers: ["Astana", "Nur-Sultan", "Nursultan"]
-      }
+      { points: 100, prompt: "Wie hei\xDFt die Hauptstadt von Frankreich?", answer: "Paris", acceptedAnswers: ["Paris"] },
+      { points: 100, prompt: "Auf welchem Kontinent liegt Brasilien?", answer: "S\xFCdamerika", acceptedAnswers: ["S\xFCdamerika", "Suedamerika", "Amerika"] },
+      { points: 200, prompt: "Welcher Fluss flie\xDFt direkt durch Wien, Budapest und Belgrad?", answer: "Donau", acceptedAnswers: ["Donau", "Die Donau"] },
+      { points: 200, prompt: "Wie hei\xDFt die Hauptstadt von Australien?", answer: "Canberra", acceptedAnswers: ["Canberra"] },
+      { points: 300, prompt: "In welchem Land liegt die antike Stadt Petra?", answer: "Jordanien", acceptedAnswers: ["Jordanien"] },
+      { points: 300, prompt: "Welches Land hat die meisten nat\xFCrlichen Seen der Welt?", answer: "Kanada", acceptedAnswers: ["Kanada", "Canada"] },
+      { points: 500, prompt: "Wie hei\xDFt die Hauptstadt von Kasachstan?", answer: "Astana", acceptedAnswers: ["Astana", "Nur-Sultan", "Nursultan"] },
+      { points: 500, prompt: "Welcher Staat liegt als Enklave komplett innerhalb von Rom?", answer: "Vatikanstadt", acceptedAnswers: ["Vatikanstadt", "Vatikan", "Der Vatikan"] }
     ]
   },
   {
     id: "cat_film_serien",
     name: "Film & Serien",
     questions: [
-      {
-        points: 100,
-        prompt: "Wie hei\xDFt der Zauberlehrling mit der Blitz-Narbe auf der Stirn?",
-        answer: "Harry Potter",
-        acceptedAnswers: ["Harry Potter", "Potter"]
-      },
-      {
-        points: 200,
-        prompt: "In welcher fiktiven Stadt lebt die gelbe Familie Simpson?",
-        answer: "Springfield",
-        acceptedAnswers: ["Springfield"]
-      },
-      {
-        points: 300,
-        prompt: "Wie hei\xDFt der Regisseur von \u201EInception\u201C, \u201EInterstellar\u201C und \u201EOppenheimer\u201C?",
-        answer: "Christopher Nolan",
-        acceptedAnswers: ["Christopher Nolan", "Nolan"]
-      },
-      {
-        points: 500,
-        prompt: "Welcher Film gewann als erster nicht-englischsprachiger Film den Oscar f\xFCr den besten Film?",
-        answer: "Parasite",
-        acceptedAnswers: ["Parasite", "Gisaengchung"]
-      }
+      { points: 100, prompt: "Wie hei\xDFt der Zauberlehrling mit der Blitz-Narbe auf der Stirn?", answer: "Harry Potter", acceptedAnswers: ["Harry Potter", "Potter"] },
+      { points: 100, prompt: "Wie hei\xDFt der Cowboy aus \u201EToy Story\u201C?", answer: "Woody", acceptedAnswers: ["Woody", "Sheriff Woody"] },
+      { points: 200, prompt: "In welcher fiktiven Stadt lebt die gelbe Familie Simpson?", answer: "Springfield", acceptedAnswers: ["Springfield"] },
+      { points: 200, prompt: "Wie hei\xDFt die Heimatwelt der blauen Na\u2019vi in \u201EAvatar\u201C?", answer: "Pandora", acceptedAnswers: ["Pandora"] },
+      { points: 300, prompt: "Wie hei\xDFt der Regisseur von \u201EInception\u201C, \u201EInterstellar\u201C und \u201EOppenheimer\u201C?", answer: "Christopher Nolan", acceptedAnswers: ["Christopher Nolan", "Nolan"] },
+      { points: 300, prompt: "Wie hei\xDFt der Deckname von Walter White in \u201EBreaking Bad\u201C?", answer: "Heisenberg", acceptedAnswers: ["Heisenberg"] },
+      { points: 500, prompt: "Welcher Film gewann als erster nicht-englischsprachiger Film den Oscar f\xFCr den besten Film?", answer: "Parasite", acceptedAnswers: ["Parasite", "Gisaengchung"] },
+      { points: 500, prompt: "In welchem Jahr erschien der allererste \u201EStar Wars\u201C-Film im Kino?", answer: "1977", acceptedAnswers: ["1977"] }
     ]
   },
   {
     id: "cat_sport",
     name: "Sport",
     questions: [
-      {
-        points: 100,
-        prompt: "Wie viele Spieler einer Fu\xDFballmannschaft stehen regul\xE4r gleichzeitig auf dem Feld?",
-        answer: "11",
-        acceptedAnswers: ["11", "elf"]
-      },
-      {
-        points: 200,
-        prompt: "In welcher Sportart gibt es den Begriff \u201EGrand Slam\u201C nicht nur einmal, sondern vier gro\xDFe Turniere pro Jahr?",
-        answer: "Tennis",
-        acceptedAnswers: ["Tennis", "Golf"]
-      },
-      {
-        points: 300,
-        prompt: "Welches Land gewann die erste Fu\xDFball-Weltmeisterschaft im Jahr 1930?",
-        answer: "Uruguay",
-        acceptedAnswers: ["Uruguay"]
-      },
-      {
-        points: 500,
-        prompt: "Wie viele Meter betr\xE4gt die exakte offizielle Distanz eines Marathonlaufs?",
-        answer: "42195",
-        acceptedAnswers: ["42195", "42.195", "42,195", "42195 meter", "42,195 km", "42.195 km", "42195m"]
-      }
+      { points: 100, prompt: "Wie viele Spieler einer Fu\xDFballmannschaft stehen regul\xE4r gleichzeitig auf dem Feld?", answer: "11", acceptedAnswers: ["11", "elf"] },
+      { points: 100, prompt: "Wie viele Ringe zeigt das olympische Symbol?", answer: "5", acceptedAnswers: ["5", "f\xFCnf", "fuenf"] },
+      { points: 200, prompt: "In welcher Sportart gibt es vier \u201EGrand Slam\u201C-Turniere pro Jahr?", answer: "Tennis", acceptedAnswers: ["Tennis", "Golf"] },
+      { points: 200, prompt: "Wie viele Punkte bringt ein Treffer von hinter der Drei-Punkte-Linie im Basketball?", answer: "3", acceptedAnswers: ["3", "drei"] },
+      { points: 300, prompt: "Welches Land gewann die erste Fu\xDFball-Weltmeisterschaft im Jahr 1930?", answer: "Uruguay", acceptedAnswers: ["Uruguay"] },
+      { points: 300, prompt: "In welcher Stadt fanden die Olympischen Sommerspiele 2024 statt?", answer: "Paris", acceptedAnswers: ["Paris"] },
+      { points: 500, prompt: "Wie viele Meter betr\xE4gt die exakte offizielle Distanz eines Marathonlaufs?", answer: "42195", acceptedAnswers: ["42195", "42.195", "42,195", "42195 meter", "42,195 km", "42.195 km", "42195m"] },
+      { points: 500, prompt: "Wie hei\xDFt das ber\xFChmteste und \xE4lteste Radrennen Frankreichs?", answer: "Tour de France", acceptedAnswers: ["Tour de France", "TourdeFrance"] }
     ]
   },
   {
     id: "cat_wissenschaft",
     name: "Wissenschaft",
     questions: [
-      {
-        points: 100,
-        prompt: "Welches chemische Element hat das Symbol \u201EO\u201C?",
-        answer: "Sauerstoff",
-        acceptedAnswers: ["Sauerstoff", "Oxygen"]
-      },
-      {
-        points: 200,
-        prompt: "Welcher Planet in unserem Sonnensystem wird als der \u201ERote Planet\u201C bezeichnet?",
-        answer: "Mars",
-        acceptedAnswers: ["Mars", "Der Mars"]
-      },
-      {
-        points: 300,
-        prompt: "Wie hei\xDFt das h\xE4rteste nat\xFCrlich vorkommende Mineral auf der Mohs-Skala?",
-        answer: "Diamant",
-        acceptedAnswers: ["Diamant", "Der Diamant"]
-      },
-      {
-        points: 500,
-        prompt: "Welches Organ im menschlichen K\xF6rper produziert das Hormon Insulin?",
-        answer: "Bauchspeicheldr\xFCse",
-        acceptedAnswers: ["Bauchspeicheldr\xFCse", "Bauchspeicheldruese", "Pankreas"]
-      }
+      { points: 100, prompt: "Welches chemische Element hat das Symbol \u201EO\u201C?", answer: "Sauerstoff", acceptedAnswers: ["Sauerstoff", "Oxygen"] },
+      { points: 100, prompt: "Bei wie viel Grad Celsius gefriert Wasser unter Normaldruck?", answer: "0", acceptedAnswers: ["0", "0 grad", "null", "0\xB0C", "0 c"] },
+      { points: 200, prompt: "Welcher Planet in unserem Sonnensystem wird als der \u201ERote Planet\u201C bezeichnet?", answer: "Mars", acceptedAnswers: ["Mars"] },
+      { points: 200, prompt: "Welches chemische Symbol steht f\xFCr Gold?", answer: "Au", acceptedAnswers: ["Au"] },
+      { points: 300, prompt: "Wie hei\xDFt das h\xE4rteste nat\xFCrlich vorkommende Mineral auf der Mohs-Skala?", answer: "Diamant", acceptedAnswers: ["Diamant"] },
+      { points: 300, prompt: "Welches Gas macht mit rund 78 % den gr\xF6\xDFten Teil unserer Atemluft aus?", answer: "Stickstoff", acceptedAnswers: ["Stickstoff", "Nitrogen"] },
+      { points: 500, prompt: "Welches Organ im menschlichen K\xF6rper produziert das Hormon Insulin?", answer: "Bauchspeicheldr\xFCse", acceptedAnswers: ["Bauchspeicheldr\xFCse", "Bauchspeicheldruese", "Pankreas"] },
+      { points: 500, prompt: "Wie hei\xDFt die Ma\xDFeinheit f\xFCr elektrischen Widerstand?", answer: "Ohm", acceptedAnswers: ["Ohm"] }
     ]
   },
   {
     id: "cat_allgemeinwissen",
     name: "Allgemeinwissen",
     questions: [
-      {
-        points: 100,
-        prompt: "Wie viele Minuten hat eine halbe Stunde?",
-        answer: "30",
-        acceptedAnswers: ["30", "drei\xDFig", "dreissig", "30 minuten"]
-      },
-      {
-        points: 200,
-        prompt: "In welcher Stadt steht das ber\xFChmte Brandenburger Tor?",
-        answer: "Berlin",
-        acceptedAnswers: ["Berlin"]
-      },
-      {
-        points: 300,
-        prompt: "Aus welchem Land stammt urspr\xFCnglich die Erfindung des Kompasses?",
-        answer: "China",
-        acceptedAnswers: ["China"]
-      },
-      {
-        points: 500,
-        prompt: "In welchem Jahr fiel die Berliner Mauer?",
-        answer: "1989",
-        acceptedAnswers: ["1989"]
-      }
+      { points: 100, prompt: "Wie viele Minuten hat eine halbe Stunde?", answer: "30", acceptedAnswers: ["30", "drei\xDFig", "dreissig", "30 minuten"] },
+      { points: 100, prompt: "Wie viele Tage hat ein Schaltjahr?", answer: "366", acceptedAnswers: ["366"] },
+      { points: 200, prompt: "In welcher Stadt steht das ber\xFChmte Brandenburger Tor?", answer: "Berlin", acceptedAnswers: ["Berlin"] },
+      { points: 200, prompt: "Wie viele Bundesl\xE4nder hat Deutschland?", answer: "16", acceptedAnswers: ["16", "sechzehn"] },
+      { points: 300, prompt: "Aus welchem Land stammt urspr\xFCnglich die Erfindung des Kompasses?", answer: "China", acceptedAnswers: ["China"] },
+      { points: 300, prompt: "Wie viele Sekunden hat eine ganze Stunde?", answer: "3600", acceptedAnswers: ["3600", "3.600", "3600 sekunden"] },
+      { points: 500, prompt: "In welchem Jahr fiel die Berliner Mauer?", answer: "1989", acceptedAnswers: ["1989"] },
+      { points: 500, prompt: "Wie hei\xDFt die kleinste anerkannte Hunderasse der Welt?", answer: "Chihuahua", acceptedAnswers: ["Chihuahua"] }
     ]
   },
   {
     id: "cat_musik",
     name: "Musik",
     questions: [
-      {
-        points: 100,
-        prompt: "Wie viele Saiten hat eine klassische Standard-Gitarre?",
-        answer: "6",
-        acceptedAnswers: ["6", "sechs"]
-      },
-      {
-        points: 200,
-        prompt: "Welche britische Band sang den Welthit \u201EBohemian Rhapsody\u201C?",
-        answer: "Queen",
-        acceptedAnswers: ["Queen"]
-      },
-      {
-        points: 300,
-        prompt: "Wie viele wei\xDFe Tasten besitzt ein modernes Standard-Klavier mit 88 Tasten?",
-        answer: "52",
-        acceptedAnswers: ["52", "zweiundf\xFCnfzig", "zweiundfuenfzig"]
-      },
-      {
-        points: 500,
-        prompt: "Aus welchem Land stammt der Komponist Edvard Grieg?",
-        answer: "Norwegen",
-        acceptedAnswers: ["Norwegen"]
-      }
+      { points: 100, prompt: "Wie viele Saiten hat eine klassische Standard-Gitarre?", answer: "6", acceptedAnswers: ["6", "sechs"] },
+      { points: 100, prompt: "Welches Instrument spielte Wolfgang Amadeus Mozart besonders virtuos?", answer: "Klavier", acceptedAnswers: ["Klavier", "Piano", "Cembalo", "Geige", "Violine"] },
+      { points: 200, prompt: "Welche britische Band sang den Welthit \u201EBohemian Rhapsody\u201C?", answer: "Queen", acceptedAnswers: ["Queen"] },
+      { points: 200, prompt: "Wie hei\xDFt der S\xE4nger der Band \u201EColdplay\u201C?", answer: "Chris Martin", acceptedAnswers: ["Chris Martin", "Martin"] },
+      { points: 300, prompt: "Wie viele wei\xDFe Tasten besitzt ein modernes Standard-Klavier mit 88 Tasten?", answer: "52", acceptedAnswers: ["52", "zweiundf\xFCnfzig", "zweiundfuenfzig"] },
+      { points: 300, prompt: "Aus welcher Stadt stammen \u201EThe Beatles\u201C?", answer: "Liverpool", acceptedAnswers: ["Liverpool"] },
+      { points: 500, prompt: "Aus welchem Land stammt der Komponist Edvard Grieg?", answer: "Norwegen", acceptedAnswers: ["Norwegen"] },
+      { points: 500, prompt: "Wie viele Halbt\xF6ne umfasst eine komplette Oktave?", answer: "12", acceptedAnswers: ["12", "zw\xF6lf", "zwoelf"] }
     ]
   },
   {
     id: "cat_technik",
     name: "Technik & Gaming",
     questions: [
-      {
-        points: 100,
-        prompt: "Wie hei\xDFt der rote Klempner mit M\xFCtze aus den Nintendo-Spielen?",
-        answer: "Mario",
-        acceptedAnswers: ["Mario", "Super Mario"]
-      },
-      {
-        points: 200,
-        prompt: "Wof\xFCr steht die Abk\xFCrzung \u201ECPU\u201C in einem Computer?",
-        answer: "Central Processing Unit",
-        acceptedAnswers: ["Central Processing Unit", "Zentraleinheit", "Prozessor"]
-      },
-      {
-        points: 300,
-        prompt: "In welchem Jahr erschien das erste iPhone von Apple?",
-        answer: "2007",
-        acceptedAnswers: ["2007"]
-      },
-      {
-        points: 500,
-        prompt: "Wie hei\xDFt das Computerspiel, in dem man Bl\xF6cke abbaut und gegen Creeper k\xE4mpft, mit dem Erfinder \u201ENotch\u201C?",
-        answer: "Minecraft",
-        acceptedAnswers: ["Minecraft"]
-      }
+      { points: 100, prompt: "Wie hei\xDFt der rote Klempner mit M\xFCtze aus den Nintendo-Spielen?", answer: "Mario", acceptedAnswers: ["Mario", "Super Mario"] },
+      { points: 100, prompt: "Welches Unternehmen entwickelte die PlayStation?", answer: "Sony", acceptedAnswers: ["Sony"] },
+      { points: 200, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201ECPU\u201C in einem Computer?", answer: "Central Processing Unit", acceptedAnswers: ["Central Processing Unit", "Zentraleinheit", "Prozessor"] },
+      { points: 200, prompt: "Wie hei\xDFt die gr\xFCne Kreatur aus Minecraft, die beim N\xE4hern explodiert?", answer: "Creeper", acceptedAnswers: ["Creeper"] },
+      { points: 300, prompt: "In welchem Jahr erschien das erste iPhone von Apple?", answer: "2007", acceptedAnswers: ["2007"] },
+      { points: 300, prompt: "Wof\xFCr steht \u201ERAM\u201C im Computer?", answer: "Random Access Memory", acceptedAnswers: ["Random Access Memory", "Arbeitsspeicher"] },
+      { points: 500, prompt: "Wie lautet der b\xFCrgerliche Name von Minecraft-Erfinder \u201ENotch\u201C?", answer: "Markus Persson", acceptedAnswers: ["Markus Persson", "Persson"] },
+      { points: 500, prompt: "Wie viele Bits bilden zusammen genau ein klassisches Byte?", answer: "8", acceptedAnswers: ["8", "acht"] }
+    ]
+  },
+  {
+    id: "cat_geschichte",
+    name: "Geschichte",
+    questions: [
+      { points: 100, prompt: "In welchem Land stehen die ber\xFChmten Pyramiden von Gizeh?", answer: "\xC4gypten", acceptedAnswers: ["\xC4gypten", "Aegypten"] },
+      { points: 100, prompt: "Wie hie\xDF das Schiff, das 1912 auf seiner Jungfernfahrt sank?", answer: "Titanic", acceptedAnswers: ["Titanic", "RMS Titanic"] },
+      { points: 200, prompt: "Wer entdeckte im Jahr 1492 Amerika im Auftrag Spaniens?", answer: "Christoph Kolumbus", acceptedAnswers: ["Christoph Kolumbus", "Kolumbus", "Columbus", "Christopher Columbus"] },
+      { points: 200, prompt: "Welcher Erfinder entwickelte in Mainz den modernen Buchdruck mit beweglichen Lettern?", answer: "Johannes Gutenberg", acceptedAnswers: ["Johannes Gutenberg", "Gutenberg"] },
+      { points: 300, prompt: "In welchem Jahr landeten die ersten Menschen auf dem Mond?", answer: "1969", acceptedAnswers: ["1969"] },
+      { points: 300, prompt: "Wie hie\xDF die letzte Pharaonin \xC4gyptens?", answer: "Kleopatra", acceptedAnswers: ["Kleopatra", "Cleopatra", "Kleopatra VII"] },
+      { points: 500, prompt: "In welchem Jahr begann der Erste Weltkrieg?", answer: "1914", acceptedAnswers: ["1914"] },
+      { points: 500, prompt: "Welche Mauer trennte Rom nicht, sondern lag in Gro\xDFbritannien als r\xF6mischer Grenzwall?", answer: "Hadrianswall", acceptedAnswers: ["Hadrianswall", "Hadrians Wall", "Wall des Hadrian"] }
+    ]
+  },
+  {
+    id: "cat_essen",
+    name: "Essen & Trinken",
+    questions: [
+      { points: 100, prompt: "Aus welchem Land stammt urspr\xFCnglich die Pizza?", answer: "Italien", acceptedAnswers: ["Italien"] },
+      { points: 100, prompt: "Was ist die Hauptzutat von Guacamole?", answer: "Avocado", acceptedAnswers: ["Avocado", "Avocados"] },
+      { points: 200, prompt: "Aus welchem Getreide wird klassisches japanisches Sushi haupts\xE4chlich gerollt?", answer: "Reis", acceptedAnswers: ["Reis", "Sushireis"] },
+      { points: 200, prompt: "Welche Frucht liefert die Grundlage f\xFCr Rosinen?", answer: "Weintraube", acceptedAnswers: ["Weintraube", "Traube", "Trauben", "Weintrauben"] },
+      { points: 300, prompt: "Welches Gew\xFCrz gilt als das teuerste der Welt?", answer: "Safran", acceptedAnswers: ["Safran"] },
+      { points: 300, prompt: "Aus welcher Bohne wird Schokolade hergestellt?", answer: "Kakaobohne", acceptedAnswers: ["Kakaobohne", "Kakao", "Kakaobohnen"] },
+      { points: 500, prompt: "In welcher italienischen Stadt liegt der Ursprung des Tiramisu laut g\xE4ngigster \xDCberlieferung?", answer: "Treviso", acceptedAnswers: ["Treviso"] },
+      { points: 500, prompt: "Wie nennt man den japanischen Meerrettich, der oft zu Sushi gereicht wird?", answer: "Wasabi", acceptedAnswers: ["Wasabi"] }
+    ]
+  },
+  {
+    id: "cat_natur",
+    name: "Natur & Tiere",
+    questions: [
+      { points: 100, prompt: "Welches ist das gr\xF6\xDFte lebende Lands\xE4ugetier der Erde?", answer: "Elefant", acceptedAnswers: ["Elefant", "Afrikanischer Elefant"] },
+      { points: 100, prompt: "Wie viele Beine hat eine echte Spinne?", answer: "8", acceptedAnswers: ["8", "acht"] },
+      { points: 200, prompt: "Welches ist das schnellste Landtier der Welt?", answer: "Gepard", acceptedAnswers: ["Gepard"] },
+      { points: 200, prompt: "Wie viele Herzen besitzt ein Oktopus?", answer: "3", acceptedAnswers: ["3", "drei"] },
+      { points: 300, prompt: "Welches ist das gr\xF6\xDFte jemals lebende Tier der Erde?", answer: "Blauwal", acceptedAnswers: ["Blauwal"] },
+      { points: 300, prompt: "Welches S\xE4ugetier kann tats\xE4chlich aus eigener Kraft fliegen?", answer: "Fledermaus", acceptedAnswers: ["Fledermaus", "Flederm\xE4use", "Flughund"] },
+      { points: 500, prompt: "Wie nennt man den Vorgang, bei dem Pflanzen mithilfe von Licht Zucker produzieren?", answer: "Photosynthese", acceptedAnswers: ["Photosynthese", "Fotosynthese"] },
+      { points: 500, prompt: "Welcher Vogel kann als einziger dauerhaft r\xFCckw\xE4rts fliegen?", answer: "Kolibri", acceptedAnswers: ["Kolibri", "Kolibris"] }
+    ]
+  },
+  {
+    id: "cat_sprache",
+    name: "Sprache & Literatur",
+    questions: [
+      { points: 100, prompt: "Wie hei\xDFt der Autor von \u201EFaust\u201C?", answer: "Johann Wolfgang von Goethe", acceptedAnswers: ["Johann Wolfgang von Goethe", "Goethe"] },
+      { points: 100, prompt: "Wie viele Buchstaben hat das deutsche Standard-Alphabet ohne Umlaute und \xDF?", answer: "26", acceptedAnswers: ["26", "sechsundzwanzig"] },
+      { points: 200, prompt: "Wer schrieb die Kinderb\xFCcher um \u201EPippi Langstrumpf\u201C?", answer: "Astrid Lindgren", acceptedAnswers: ["Astrid Lindgren", "Lindgren"] },
+      { points: 200, prompt: "Wie nennt man ein Wort, das vorw\xE4rts und r\xFCckw\xE4rts gelesen gleich lautet (z. B. Lagerregal)?", answer: "Palindrom", acceptedAnswers: ["Palindrom"] },
+      { points: 300, prompt: "Wer schrieb die Romanreihe \u201EDer Herr der Ringe\u201C?", answer: "J. R. R. Tolkien", acceptedAnswers: ["J. R. R. Tolkien", "Tolkien", "JRR Tolkien", "John Ronald Reuel Tolkien"] },
+      { points: 300, prompt: "Welcher deutsche Dichter verfasste das Drama \u201EWilhelm Tell\u201C?", answer: "Friedrich Schiller", acceptedAnswers: ["Friedrich Schiller", "Schiller"] },
+      { points: 500, prompt: "Aus welcher Sprache stammt das deutsche Lehnwort \u201EKindergarten\u201C?", answer: "Deutsch", acceptedAnswers: ["Deutsch", "Es ist deutsch"] },
+      { points: 500, prompt: "Wie hei\xDFt der Roman von George Orwell \xFCber \xDCberwachung und \u201EBig Brother\u201C?", answer: "1984", acceptedAnswers: ["1984", "Neunzehnhundertvierundachtzig", "Nineteen Eighty-Four"] }
     ]
   }
 ];
@@ -487,6 +434,7 @@ var KEY_USERNAMES = "qd:usernames";
 var KEY_CATEGORIES = "qd:categories";
 var KEY_QUESTIONS = "qd:questions";
 var KEY_SEEDED = "qd:seeded";
+var KEY_SEED_VERSION = "qd:seed_version";
 var KEY_ADMIN_CLAIMED = "qd:admin_claimed";
 var sessionKey = (tokenHash) => `qd:session:${tokenHash}`;
 var SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
@@ -501,28 +449,49 @@ function parseRecord(raw) {
   }
   return raw;
 }
+function isValidAvatar(val) {
+  return typeof val === "string" && AVATAR_ICON_IDS.includes(val);
+}
 function toPublicUser(u) {
   return {
     id: u.id,
     name: u.name,
     username: u.username,
     isAdmin: u.isAdmin,
+    avatarIcon: isValidAvatar(u.avatarIcon) ? u.avatarIcon : "user",
     createdAt: u.createdAt
   };
 }
 var RedisDatabase = class {
   async ensureSeeded() {
     const store = getStore();
-    const flag = await store.get(KEY_SEEDED);
-    if (flag === "1") return;
-    const claimed = await store.set(KEY_SEEDED, "1", { nx: true });
-    if (claimed !== "OK") return;
+    const currentVersion = await store.get(KEY_SEED_VERSION);
+    if (String(currentVersion ?? "") === SEED_VERSION) return;
+    const [existingCatsRaw, existingQsRaw] = await Promise.all([
+      store.hgetall(KEY_CATEGORIES),
+      store.hgetall(KEY_QUESTIONS)
+    ]);
+    const existingCats = existingCatsRaw ?? {};
+    const existingQs = existingQsRaw ?? {};
     const seeded = buildSeedRecords();
     const catMap = {};
-    for (const c of seeded.categories) catMap[c.id] = c;
+    for (const c of seeded.categories) {
+      if (!existingCats[c.id]) catMap[c.id] = c;
+    }
     const qMap = {};
-    for (const q of seeded.questions) qMap[q.id] = q;
-    await Promise.all([store.hset(KEY_CATEGORIES, catMap), store.hset(KEY_QUESTIONS, qMap)]);
+    for (const q of seeded.questions) {
+      if (!existingQs[q.id]) qMap[q.id] = q;
+    }
+    const tasks = [];
+    if (Object.keys(catMap).length > 0) {
+      tasks.push(store.hset(KEY_CATEGORIES, catMap));
+    }
+    if (Object.keys(qMap).length > 0) {
+      tasks.push(store.hset(KEY_QUESTIONS, qMap));
+    }
+    tasks.push(store.set(KEY_SEEDED, "1"));
+    tasks.push(store.set(KEY_SEED_VERSION, SEED_VERSION));
+    await Promise.all(tasks);
   }
   // --- Users ---
   async createUser(name, username, password) {
@@ -543,6 +512,7 @@ var RedisDatabase = class {
       usernameLower,
       passwordHash,
       isAdmin,
+      avatarIcon: "user",
       createdAt: (/* @__PURE__ */ new Date()).toISOString()
     };
     await store.hset(KEY_USERS, { [user.id]: user });
@@ -587,6 +557,9 @@ var RedisDatabase = class {
     const user = await this.getUserById(userId);
     if (!user) return null;
     if (updates.name !== void 0) user.name = updates.name;
+    if (updates.avatarIcon !== void 0 && isValidAvatar(updates.avatarIcon)) {
+      user.avatarIcon = updates.avatarIcon;
+    }
     if (updates.newPassword) {
       user.passwordHash = await hashPassword(updates.newPassword);
     }
@@ -771,6 +744,8 @@ var ROOM_TTL_SECONDS = 60 * 60 * 24;
 var WRONG_REVIEW_MS = 8500;
 var BUZZ_WINDOW_MS = 12e3;
 var RESOLVED_DISPLAY_MS = 3200;
+var CHALLENGE_APPROVED_MS = 3800;
+var CHALLENGE_REJECTED_MS = 2800;
 var PRESENCE_STALE_MS = 12e3;
 var roomKey = (code) => `qd:room:${code}`;
 var userRoomKey = (userId) => `qd:user_room:${userId}`;
@@ -819,6 +794,13 @@ function getActorAvatarNames(room, actorId) {
   }
   const m = room.members.find((item) => item.userId === actorId);
   return m ? [m.name] : [];
+}
+function getActorAvatarIcons(room, actorId) {
+  if (room.settings.mode === "team") {
+    return room.members.filter((m2) => m2.isPlaying && m2.team === actorId).map((m2) => m2.avatarIcon ?? "user");
+  }
+  const m = room.members.find((item) => item.userId === actorId);
+  return m ? [m.avatarIcon ?? "user"] : [];
 }
 function getActorLives(room, actorId) {
   if (room.settings.mode === "team") {
@@ -895,14 +877,15 @@ function buildRankings(room) {
   if (room.settings.mode === "team") {
     return ["red", "blue"].map((id) => {
       const team = room.teams[id];
-      const memberNames = room.members.filter((m) => m.isPlaying && m.team === id).map((m) => m.name);
+      const teamMembers = room.members.filter((m) => m.isPlaying && m.team === id);
       return {
         actorId: id,
         label: team.name,
         score: team.score,
         lives: team.lives,
         maxLives: team.maxLives,
-        memberNames,
+        memberNames: teamMembers.map((m) => m.name),
+        memberIcons: teamMembers.map((m) => m.avatarIcon ?? "user"),
         team: id
       };
     }).sort((a, b) => b.score - a.score || b.lives - a.lives);
@@ -914,6 +897,7 @@ function buildRankings(room) {
     lives: m.lives,
     maxLives: m.maxLives,
     memberNames: [m.name],
+    memberIcons: [m.avatarIcon ?? "user"],
     colorIndex: m.colorIndex
   })).sort((a, b) => b.score - a.score || b.lives - a.lives);
 }
@@ -958,6 +942,7 @@ function markCellSolved(room, cellKey, actorId, outcome) {
 function revealUnansweredAndClose(room, aq, nowMs) {
   markCellSolved(room, aq.cellKey, null, "unanswered");
   aq.stage = "resolved";
+  aq.lastVerdict = "unanswered";
   aq.revealedAnswer = aq.sourceQuestion.answer;
   aq.deadlineMs = nowMs + RESOLVED_DISPLAY_MS;
   aq.statusMessage = `Niemand wusste es. Richtige Antwort: ${aq.sourceQuestion.answer}`;
@@ -983,6 +968,7 @@ function processWrongOutcome(room, aq, submitted, byName, wasTimeout, nowMs) {
   aq.lastSubmittedByName = byName;
   aq.lastWasTimeout = wasTimeout;
   aq.lastWasCorrect = false;
+  aq.lastVerdict = wasTimeout ? "timeout" : "wrong";
   const canChallenge = !wasTimeout && submitted.length > 0 && isActorChallengeAvailable(room, aq.actorId);
   if (canChallenge) {
     aq.stage = "wrong_review";
@@ -1034,7 +1020,7 @@ function advanceRoomTimers(room, nowMs) {
     if (aq.stage === "answering") {
       processWrongOutcome(room, aq, "", "Zeit abgelaufen", true, nowMs);
       changed = true;
-    } else if (aq.stage === "wrong_review") {
+    } else if (aq.stage === "wrong_review" || aq.stage === "challenge_result") {
       advanceAfterWrong(room, aq, nowMs);
       changed = true;
     } else if (aq.stage === "buzz_open") {
@@ -1068,6 +1054,7 @@ function buildSnapshotForUser(room, viewerUserId, allCats, nowMs) {
       actorId: aq.actorId,
       actorLabel: aq.actorLabel,
       actorAvatarNames: aq.actorAvatarNames,
+      actorAvatarIcons: aq.actorAvatarIcons ?? getActorAvatarIcons(room, aq.actorId),
       isSteal: aq.isSteal,
       attemptedActorIds: [...aq.attemptedActorIds],
       deadlineMs: aq.deadlineMs,
@@ -1075,9 +1062,11 @@ function buildSnapshotForUser(room, viewerUserId, allCats, nowMs) {
       lastSubmittedByName: aq.lastSubmittedByName,
       lastWasTimeout: aq.lastWasTimeout,
       lastWasCorrect: aq.lastWasCorrect,
+      lastVerdict: aq.lastVerdict ?? null,
       revealedAnswer: aq.revealedAnswer,
       challengeReviewerUserId: aq.challengeReviewerUserId,
       challengeReviewerName: aq.challengeReviewerName,
+      challengeVerdictBy: aq.challengeVerdictBy ?? null,
       acceptedAnswersForReview: includeReviewAnswers ? aq.sourceQuestion.acceptedAnswers : void 0,
       statusMessage: aq.statusMessage
     };
@@ -1087,9 +1076,11 @@ function buildSnapshotForUser(room, viewerUserId, allCats, nowMs) {
     phase: room.phase,
     hostUserId: room.hostUserId,
     hostName: host?.name ?? "Host",
+    hostAvatarIcon: host?.avatarIcon ?? "user",
     settings: { ...room.settings, selectedCategoryIds: [...room.settings.selectedCategoryIds] },
     members: room.members.map(({ lastSeenMs, ...m }) => ({
       ...m,
+      avatarIcon: m.avatarIcon ?? "user",
       connected: nowMs - lastSeenMs < 2e4
     })),
     teams: {
@@ -1164,6 +1155,7 @@ var gameManager = {
           userId: user.id,
           name: user.name,
           username: user.username,
+          avatarIcon: user.avatarIcon ?? "user",
           isHost: true,
           isPlaying: false,
           ready: false,
@@ -1225,6 +1217,7 @@ var gameManager = {
       existing.connected = true;
       existing.lastSeenMs = nowMs;
       existing.name = user.name;
+      existing.avatarIcon = user.avatarIcon ?? "user";
       await saveRoom(room);
       await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
       const allCats2 = await db.listCategories();
@@ -1240,6 +1233,7 @@ var gameManager = {
       userId: user.id,
       name: user.name,
       username: user.username,
+      avatarIcon: user.avatarIcon ?? "user",
       isHost: false,
       isPlaying: true,
       ready: false,
@@ -1485,6 +1479,7 @@ var gameManager = {
           actorId,
           actorLabel: getActorLabel(room, actorId),
           actorAvatarNames: getActorAvatarNames(room, actorId),
+          actorAvatarIcons: getActorAvatarIcons(room, actorId),
           isSteal: false,
           attemptedActorIds: [],
           deadlineMs: nowMs + room.settings.answerTimeSec * 1e3,
@@ -1492,9 +1487,11 @@ var gameManager = {
           lastSubmittedByName: null,
           lastWasTimeout: false,
           lastWasCorrect: null,
+          lastVerdict: null,
           revealedAnswer: null,
           challengeReviewerUserId: null,
           challengeReviewerName: null,
+          challengeVerdictBy: null,
           statusMessage: null
         };
         break;
@@ -1521,6 +1518,7 @@ var gameManager = {
           aq.lastSubmittedByName = member.name;
           aq.lastWasCorrect = true;
           aq.lastWasTimeout = false;
+          aq.lastVerdict = "correct";
           aq.revealedAnswer = aq.sourceQuestion.answer;
           aq.deadlineMs = nowMs + RESOLVED_DISPLAY_MS;
           aq.statusMessage = `Richtig! +${aq.points} Punkte f\xFCr ${aq.actorLabel}.`;
@@ -1573,6 +1571,8 @@ var gameManager = {
           return { error: "Nur der pr\xFCfende Host darf diese Challenge entscheiden.", status: 403 };
         }
         const approved = Boolean(msg.approved);
+        const reviewerName = member.name || aq.challengeReviewerName || "Host";
+        aq.challengeVerdictBy = reviewerName;
         if (approved) {
           const penalty = Math.floor(aq.points / 2);
           adjustActorScoreAndLives(room, aq.actorId, penalty + aq.points, 1);
@@ -1580,15 +1580,27 @@ var gameManager = {
           markCellSolved(room, aq.cellKey, aq.actorId, "correct");
           aq.stage = "resolved";
           aq.lastWasCorrect = true;
+          aq.lastVerdict = "challenge_approved";
           aq.revealedAnswer = aq.sourceQuestion.answer;
-          aq.deadlineMs = nowMs + RESOLVED_DISPLAY_MS;
-          aq.statusMessage = `Challenge angenommen! +${aq.points} Punkte & Joker bleibt erhalten.`;
-          emitBanner(room, `Challenge f\xFCr ${aq.actorLabel} angenommen!`, "success");
+          aq.deadlineMs = nowMs + CHALLENGE_APPROVED_MS;
+          aq.statusMessage = `${reviewerName} hat daf\xFCr entschieden! +${aq.points} Punkte & Joker bleibt erhalten.`;
+          emitBanner(
+            room,
+            `Host hat daf\xFCr entschieden! Challenge f\xFCr ${aq.actorLabel} angenommen (+${aq.points}).`,
+            "success"
+          );
         } else {
           setActorChallengeAvailable(room, aq.actorId, false);
-          aq.statusMessage = `Challenge abgelehnt! Der Joker von ${aq.actorLabel} ist verbraucht.`;
-          emitBanner(room, "Challenge abgelehnt \u2013 Joker weg.", "error");
-          advanceAfterWrong(room, aq, nowMs);
+          aq.stage = "challenge_result";
+          aq.lastWasCorrect = false;
+          aq.lastVerdict = "challenge_rejected";
+          aq.deadlineMs = nowMs + CHALLENGE_REJECTED_MS;
+          aq.statusMessage = `${reviewerName} hat dagegen entschieden! Der Joker von ${aq.actorLabel} ist verbraucht.`;
+          emitBanner(
+            room,
+            `Host hat dagegen entschieden! Challenge von ${aq.actorLabel} abgelehnt.`,
+            "error"
+          );
         }
         break;
       }
@@ -1617,11 +1629,14 @@ var gameManager = {
         aq.actorId = actorId;
         aq.actorLabel = getActorLabel(room, actorId);
         aq.actorAvatarNames = getActorAvatarNames(room, actorId);
+        aq.actorAvatarIcons = getActorAvatarIcons(room, actorId);
         aq.isSteal = true;
         aq.lastSubmittedAnswer = null;
         aq.lastSubmittedByName = null;
         aq.lastWasCorrect = null;
         aq.lastWasTimeout = false;
+        aq.lastVerdict = null;
+        aq.challengeVerdictBy = null;
         aq.deadlineMs = nowMs + room.settings.answerTimeSec * 1e3;
         aq.statusMessage = `${aq.actorLabel} hat gebuzzert und darf abstauben!`;
         emitBanner(room, `${aq.actorLabel} hat gebuzzert!`, "info");
@@ -1664,6 +1679,23 @@ var gameManager = {
     }
     await saveRoom(room);
     return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
+  },
+  async syncMemberProfile(user) {
+    const store = getStore();
+    const code = await store.get(userRoomKey(user.id));
+    if (!code) return;
+    const room = await loadRoom(code);
+    if (!room) return;
+    const member = room.members.find((m) => m.userId === user.id);
+    if (!member) return;
+    member.name = user.name;
+    member.avatarIcon = user.avatarIcon ?? "user";
+    if (room.activeQuestion) {
+      room.activeQuestion.actorLabel = getActorLabel(room, room.activeQuestion.actorId);
+      room.activeQuestion.actorAvatarNames = getActorAvatarNames(room, room.activeQuestion.actorId);
+      room.activeQuestion.actorAvatarIcons = getActorAvatarIcons(room, room.activeQuestion.actorId);
+    }
+    await saveRoom(room);
   }
 };
 
@@ -1866,6 +1898,13 @@ async function handler(req, res) {
         }
         updates.name = cleanName;
       }
+      if (body.avatarIcon !== void 0) {
+        if (typeof body.avatarIcon !== "string" || !AVATAR_ICON_IDS.includes(body.avatarIcon)) {
+          sendJson(res, 400, { error: "Ung\xFCltiges Profil-Icon ausgew\xE4hlt." });
+          return;
+        }
+        updates.avatarIcon = body.avatarIcon;
+      }
       if (newPassword) {
         if (newPassword.length < 6 || newPassword.length > 128) {
           sendJson(res, 400, { error: "Neues Passwort muss 6\u2013128 Zeichen lang sein." });
@@ -1887,6 +1926,7 @@ async function handler(req, res) {
         sendJson(res, 404, { error: "Account nicht gefunden." });
         return;
       }
+      await gameManager.syncMemberProfile(updated);
       sendJson(res, 200, { user: updated });
       return;
     }

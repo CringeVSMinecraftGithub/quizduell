@@ -48,15 +48,20 @@ export function AuthView({ hasAdmin, onAuthenticated }: AuthViewProps) {
   }
 
   return (
-    <div className="min-h-screen studio-bg flex flex-col items-center justify-center px-4 py-10">
-      <div className="mb-8 flex flex-col items-center gap-3">
-        <QuizDuellLogo size="lg" />
+    <div className="min-h-dvh studio-bg flex flex-col items-center justify-center px-4 py-8 sm:py-10">
+      <div className="mb-6 sm:mb-8 flex flex-col items-center gap-3 anim-fade-up">
+        <div className="hidden sm:block">
+          <QuizDuellLogo size="lg" />
+        </div>
+        <div className="sm:hidden">
+          <QuizDuellLogo size="md" />
+        </div>
         <p className="text-slate-300 text-sm md:text-base text-center max-w-md">
           Spiele live mit Freunden im Browser – mit Buzzer, Team-Modus und Challenge-Joker.
         </p>
       </div>
 
-      <div className="w-full max-w-md rounded-2xl bg-[#0b162c]/95 border border-sky-500/30 shadow-2xl p-6 md:p-8">
+      <div className="w-full max-w-md rounded-2xl bg-[#0b162c]/95 border border-sky-500/30 shadow-2xl p-5 sm:p-6 md:p-8 anim-modal-pop">
         <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#060c1a] mb-6">
           <button
             type="button"

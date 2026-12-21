@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { ArrowRight, LogOut, Plus, Settings, Shield } from 'lucide-react';
 import type { PublicUser } from '../types';
 import { apiFetch } from '../lib/api';
+import { PlayerAvatar } from '../lib/avatars';
 import { QuizDuellLogo } from './QuizDuellLogo';
 
 interface StartScreenProps {
@@ -55,28 +56,26 @@ export function StartScreen({
   }
 
   return (
-    <div className="min-h-screen studio-bg flex flex-col">
-      <header className="w-full max-w-6xl mx-auto px-5 py-4 flex items-center justify-between gap-6">
+    <div className="min-h-dvh studio-bg flex flex-col">
+      <header className="w-full max-w-6xl mx-auto px-4 sm:px-5 py-3.5 sm:py-4 flex items-center justify-between gap-3 sm:gap-6">
         <div className="flex items-center gap-3 shrink-0">
           <QuizDuellLogo size="sm" />
         </div>
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <span className="hidden sm:inline text-sm text-slate-300 whitespace-nowrap">
-            {user.name}
-            {user.isAdmin && ' · Admin'}
-          </span>
           <button
             type="button"
             onClick={onOpenSettings}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#0d1a33] border border-slate-700/80 hover:border-sky-400/70 text-sm font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-2 pl-1.5 pr-3 sm:pr-3.5 py-1.5 rounded-full bg-[#0d1a33] border border-slate-700/80 hover:border-sky-400/70 text-sm font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
+            title="Profil & Einstellungen"
           >
-            {user.isAdmin ? <Shield className="w-4 h-4 text-rose-400" /> : <Settings className="w-4 h-4 text-sky-300" />}
-            <span>Einstellungen</span>
+            <PlayerAvatar icon={user.avatarIcon} size="xs" />
+            <span className="hidden sm:inline max-w-[130px] truncate">{user.name}</span>
+            {user.isAdmin ? <Shield className="w-3.5 h-3.5 text-rose-400 shrink-0" /> : <Settings className="w-3.5 h-3.5 text-sky-300 shrink-0" />}
           </button>
           <button
             type="button"
             onClick={onLogout}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0d1a33] border border-slate-700/80 hover:border-rose-400/70 text-sm font-medium text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0d1a33] border border-slate-700/80 hover:border-rose-400/70 text-sm font-medium text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
             title="Abmelden"
           >
             <LogOut className="w-4 h-4" />
@@ -85,10 +84,15 @@ export function StartScreen({
         </div>
       </header>
 
-      <main className="flex-1 flex flex-col items-center justify-center px-4 pb-16 pt-4">
-        <div className="mb-8 flex flex-col items-center text-center">
-          <QuizDuellLogo size="lg" />
-          <p className="mt-3 text-slate-300 text-base max-w-md">
+      <main className="flex-1 flex flex-col items-center justify-center px-4 pb-12 sm:pb-16 pt-2 sm:pt-4 anim-fade-up">
+        <div className="mb-6 sm:mb-8 flex flex-col items-center text-center">
+          <div className="hidden sm:block">
+            <QuizDuellLogo size="lg" />
+          </div>
+          <div className="sm:hidden">
+            <QuizDuellLogo size="md" />
+          </div>
+          <p className="mt-3 text-slate-300 text-sm sm:text-base max-w-md">
             Erstelle einen Raum für bis zu 8 Personen oder tritt mit einem 6-stelligen Code bei.
           </p>
         </div>

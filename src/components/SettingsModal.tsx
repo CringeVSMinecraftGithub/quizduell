@@ -11,12 +11,14 @@ import {
 } from 'lucide-react';
 import {
   POINT_VALUES,
+  type AvatarIconId,
   type CategoryRecord,
   type PointValue,
   type PublicUser,
   type QuestionRecord,
 } from '../types';
 import { apiFetch } from '../lib/api';
+import { AVATAR_OPTIONS, PlayerAvatar } from '../lib/avatars';
 
 interface SettingsModalProps {
   user: PublicUser;
@@ -30,6 +32,7 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
 
   // Profile form state
   const [profileName, setProfileName] = useState(user.name);
+  const [profileIcon, setProfileIcon] = useState<AvatarIconId>(user.avatarIcon ?? 'user');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [profileMsg, setProfileMsg] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
@@ -88,7 +91,10 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
     e.preventDefault();
     setProfileMsg(null);
     setSavingProfile(true);
-    const payload: Record<string, string> = { name: profileName };
+    const payload: Record<string, string> = {
+      name: profileName,
+      avatarIcon: profileIcon,
+    };
     if (newPassword) {
       payload.currentPassword = currentPassword;
       payload.newPassword = newPassword;
@@ -253,12 +259,12 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
     filterCatId === 'all' ? questions : questions.filter((q) => q.categoryId === filterCatId);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-      <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl bg-[#0b162c] border border-sky-500/40 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/75 backdrop-blur-sm">
+      <div className="w-full max-w-4xl max-h-[92dvh] flex flex-col rounded-2xl bg-[#0b162c] border border-sky-500/40 shadow-2xl overflow-hidden anim-modal-pop">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <h2 className="text-xl font-bold text-white">Account-Einstellungen</h2>
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-800 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
+            <h2 className="text-lg sm:text-xl font-bold text-white truncate">Einstellungen</h2>
             <div className="flex items-center gap-1 p-1 rounded-lg bg-[#060c1a]">
               <button
                 type="button"
@@ -295,12 +301,50 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {tab === 'profile' && (
-            <form onSubmit={handleSaveProfile} className="max-w-md space-y-4">
-              <div className="text-sm text-slate-400">
-                Benutzername: <span className="font-mono text-white">@{user.username}</span>
-                {user.isAdmin ? ' · Rolle: Admin' : ' · Rolle: Spieler'}
+            <form onSubmit={handleSaveProfile} className="max-w-lg space-y-5">
+              <div className="flex items-center gap-4 p-3.5 rounded-xl bg-[#060c1a] border border-slate-800">
+                <PlayerAvatar icon={profileIcon} size="lg" />
+                <div className="min-w-0">
+                  <p className="font-bold text-white text-base truncate">{profileName || user.name}</p>
+                  <p className="text-xs sm:text-sm text-slate-400">
+                    <span className="font-mono text-slate-200">@{user.username}</span>
+                    {user.isAdmin ? ' · Admin' : ' · Spieler'}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <p className="text-sm font-medium text-slate-200 mb-2">
+                  Profil-Icon wählen
+                </p>
+                <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                  {AVATAR_OPTIONS.map((opt) => {
+                    const Icon = opt.icon;
+                    const active = profileIcon === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setProfileIcon(opt.id)}
+                        title={opt.label}
+                        aria-label={opt.label}
+                        aria-pressed={active}
+                        className={`flex flex-col items-center justify-center gap-1 p-2 rounded-xl border transition-all cursor-pointer min-h-[56px] ${
+                          active
+                            ? `${opt.bgClass} ring-2 ring-sky-300 scale-105 shadow-lg`
+                            : 'bg-[#060c1a] border-slate-800 hover:border-slate-600'
+                        }`}
+                      >
+                        <Icon className={`w-5 h-5 ${active ? opt.iconClass : 'text-slate-400'}`} />
+                        <span className="text-[10px] leading-none text-slate-300 truncate max-w-full">
+                          {opt.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div>
@@ -314,7 +358,7 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
                   maxLength={40}
                   value={profileName}
                   onChange={(e) => setProfileName(e.target.value)}
-                  className="w-full rounded-xl bg-[#060c1a] border border-slate-700 focus:border-sky-400 focus:outline-none px-4 py-2.5 text-white"
+                  className="w-full rounded-xl bg-[#060c1a] border border-slate-700 focus:border-sky-400 focus:outline-none px-4 py-2.5 text-white min-h-[44px]"
                 />
               </div>
 
@@ -416,14 +460,17 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
                 <div className="divide-y divide-slate-800 border border-slate-800 rounded-xl bg-[#060c1a]">
                   {users.map((u) => (
                     <div key={u.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <p className="font-semibold text-white">
-                          {u.name}
-                          {u.id === user.id ? ' (Du)' : ''}
-                        </p>
-                        <p className="text-xs text-slate-400">
-                          @{u.username} · {u.isAdmin ? 'Admin' : 'Spieler'}
-                        </p>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <PlayerAvatar icon={u.avatarIcon} size="sm" />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-white truncate">
+                            {u.name}
+                            {u.id === user.id ? ' (Du)' : ''}
+                          </p>
+                          <p className="text-xs text-slate-400 truncate">
+                            @{u.username} · {u.isAdmin ? 'Admin' : 'Spieler'}
+                          </p>
+                        </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         {resetUserId === u.id ? (

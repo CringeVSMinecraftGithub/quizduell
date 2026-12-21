@@ -12,7 +12,7 @@ export function QuizDuellLogo({ size = 'md' }: QuizDuellLogoProps) {
 
   return (
     <svg
-      viewBox="0 0 360 155"
+      viewBox="0 0 390 155"
       className={`${dims} w-auto select-none drop-shadow-[0_6px_18px_rgba(0,0,0,0.65)]`}
       role="img"
       aria-label="Quizduell"
@@ -55,7 +55,7 @@ export function QuizDuellLogo({ size = 'md' }: QuizDuellLogoProps) {
         </text>
       </g>
       {/* DUELL slanted wordmark */}
-      <g transform="translate(122,52) skewX(-9)">
+      <g transform="translate(154,54) skewX(-9)">
         <text
           x="10"
           y="78"

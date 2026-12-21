@@ -2,11 +2,33 @@ export type PointValue = 100 | 200 | 300 | 500;
 
 export const POINT_VALUES: PointValue[] = [100, 200, 300, 500];
 
+export const AVATAR_ICON_IDS = [
+  'user',
+  'zap',
+  'crown',
+  'flame',
+  'star',
+  'trophy',
+  'gamepad',
+  'brain',
+  'music',
+  'rocket',
+  'heart',
+  'shield',
+  'target',
+  'coffee',
+  'ghost',
+  'compass',
+] as const;
+
+export type AvatarIconId = (typeof AVATAR_ICON_IDS)[number];
+
 export interface PublicUser {
   id: string;
   name: string;
   username: string;
   isAdmin: boolean;
+  avatarIcon: AvatarIconId;
   createdAt: string;
 }
 
@@ -32,11 +54,20 @@ export type TeamId = 'red' | 'blue';
 export type RoomPhase = 'lobby' | 'playing' | 'gameover';
 
 export type QuestionStage =
-  | 'answering'       // active actor is typing an answer
-  | 'wrong_review'    // wrong answer / timeout shown, challenger may trigger Challenge or timer auto-advances to buzz_open
-  | 'challenge'       // host/reviewer is manually reviewing the challenged answer
-  | 'buzz_open'       // red BUZZ button is active for stealing
-  | 'resolved';       // correct answer or final reveal shown briefly before closing
+  | 'answering'        // active actor is typing an answer
+  | 'wrong_review'     // wrong answer / timeout shown, challenger may trigger Challenge
+  | 'challenge'        // host/reviewer is manually reviewing the challenged answer
+  | 'challenge_result' // clearly shows host rejected verdict before opening buzz or resolving
+  | 'buzz_open'        // red BUZZ button is active for stealing
+  | 'resolved';        // correct answer, approved challenge, or final reveal shown before closing
+
+export type QuestionVerdict =
+  | 'correct'
+  | 'wrong'
+  | 'timeout'
+  | 'challenge_approved'
+  | 'challenge_rejected'
+  | 'unanswered';
 
 export interface RoomSettings {
   mode: GameMode;
@@ -50,6 +81,7 @@ export interface RoomMember {
   userId: string;
   name: string;
   username: string;
+  avatarIcon: AvatarIconId;
   isHost: boolean;
   isPlaying: boolean;
   ready: boolean;
@@ -92,6 +124,7 @@ export interface ActiveQuestionState {
   actorId: string;           // currently answering/judged actorId
   actorLabel: string;
   actorAvatarNames: string[];
+  actorAvatarIcons: AvatarIconId[];
   isSteal: boolean;
   attemptedActorIds: string[];
   deadlineMs: number | null; // server timestamp (ms) when current timer expires
@@ -99,10 +132,11 @@ export interface ActiveQuestionState {
   lastSubmittedByName: string | null;
   lastWasTimeout: boolean;
   lastWasCorrect: boolean | null;
+  lastVerdict: QuestionVerdict | null;
+  challengeVerdictBy: string | null;
   revealedAnswer: string | null;
   challengeReviewerUserId: string | null;
   challengeReviewerName: string | null;
-  // Only included for host (when not currently answering as player) or reviewer during challenge
   acceptedAnswersForReview?: string[];
   statusMessage: string | null;
 }
@@ -114,6 +148,7 @@ export interface RoomRankingEntry {
   lives: number;
   maxLives: number;
   memberNames: string[];
+  memberIcons: AvatarIconId[];
   team?: TeamId;
   colorIndex?: number;
 }
@@ -123,6 +158,7 @@ export interface RoomSnapshot {
   phase: RoomPhase;
   hostUserId: string;
   hostName: string;
+  hostAvatarIcon: AvatarIconId;
   settings: RoomSettings;
   members: RoomMember[];
   teams: Record<TeamId, TeamState>;

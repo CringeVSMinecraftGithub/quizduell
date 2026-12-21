@@ -1,5 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { POINT_VALUES, type PointValue, type PublicUser } from '../src/types';
+import {
+  AVATAR_ICON_IDS,
+  POINT_VALUES,
+  type AvatarIconId,
+  type PointValue,
+  type PublicUser,
+} from '../src/types';
 import { db, SESSION_TTL_SECONDS } from '../lib/db';
 import { gameManager } from '../lib/gameManager';
 import { RedisNotConfiguredError } from '../lib/redis';
@@ -236,7 +242,7 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
       const body = await readJsonBody(req);
       const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : '';
       const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
-      const updates: { name?: string; newPassword?: string } = {};
+      const updates: { name?: string; newPassword?: string; avatarIcon?: AvatarIconId } = {};
 
       if (body.name !== undefined) {
         const cleanName = sanitizeString(body.name, 40);
@@ -245,6 +251,16 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
           return;
         }
         updates.name = cleanName;
+      }
+      if (body.avatarIcon !== undefined) {
+        if (
+          typeof body.avatarIcon !== 'string' ||
+          !AVATAR_ICON_IDS.includes(body.avatarIcon as AvatarIconId)
+        ) {
+          sendJson(res, 400, { error: 'Ungültiges Profil-Icon ausgewählt.' });
+          return;
+        }
+        updates.avatarIcon = body.avatarIcon as AvatarIconId;
       }
       if (newPassword) {
         if (newPassword.length < 6 || newPassword.length > 128) {
@@ -268,6 +284,7 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
         sendJson(res, 404, { error: 'Account nicht gefunden.' });
         return;
       }
+      await gameManager.syncMemberProfile(updated);
       sendJson(res, 200, { user: updated });
       return;
     }

@@ -42,7 +42,7 @@ export default function App() {
     if (stage !== prevStageRef.current) {
       if (stage === 'answering' && !snap.activeQuestion?.isSteal) playSound('pick');
       else if (stage === 'answering' && snap.activeQuestion?.isSteal) playSound('buzz');
-      else if (stage === 'wrong_review') playSound('wrong');
+      else if (stage === 'wrong_review' || stage === 'challenge_result') playSound('wrong');
       else if (stage === 'challenge') playSound('challenge');
       else if (stage === 'buzz_open') playSound('buzz');
       else if (stage === 'resolved' && snap.activeQuestion?.lastWasCorrect) {
@@ -264,7 +264,7 @@ export default function App() {
       )}
 
       {toast && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-rose-950/95 border border-rose-400/70 px-5 py-2.5 text-sm font-medium text-rose-100 shadow-2xl">
+        <div className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-50 rounded-xl bg-rose-950/95 border border-rose-400/70 px-5 py-2.5 text-sm font-medium text-rose-100 shadow-2xl text-center anim-toast-in">
           {toast}
         </div>
       )}

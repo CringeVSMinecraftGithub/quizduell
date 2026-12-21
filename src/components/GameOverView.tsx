@@ -1,5 +1,6 @@
 import { Heart, LogOut, RotateCcw, Trophy } from 'lucide-react';
 import type { PublicUser, RoomSnapshot } from '../types';
+import { PlayerAvatar } from '../lib/avatars';
 import { QuizDuellLogo } from './QuizDuellLogo';
 
 interface GameOverViewProps {
@@ -14,15 +15,15 @@ export function GameOverView({ user, room, send, onLeave }: GameOverViewProps) {
   const winner = room.rankings[0];
 
   return (
-    <div className="min-h-screen studio-bg flex flex-col items-center justify-center px-4 py-10">
-      <div className="mb-6">
+    <div className="min-h-dvh studio-bg flex flex-col items-center justify-center px-4 py-8 sm:py-10">
+      <div className="mb-5 sm:mb-6">
         <QuizDuellLogo size="md" />
       </div>
 
-      <div className="w-full max-w-2xl rounded-2xl bg-[#0b162c]/95 border border-sky-400/40 shadow-2xl p-6 sm:p-8 space-y-6">
+      <div className="w-full max-w-2xl rounded-2xl bg-[#0b162c]/95 border border-sky-400/40 shadow-2xl p-5 sm:p-8 space-y-5 sm:space-y-6 anim-modal-pop">
         <div className="text-center space-y-2">
-          <Trophy className="w-12 h-12 text-amber-400 mx-auto" />
-          <h1 className="text-3xl font-extrabold text-white">
+          <Trophy className="w-11 h-11 sm:w-12 sm:h-12 text-amber-400 mx-auto anim-verdict-pop" />
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
             {winner ? `${winner.label} gewinnt!` : 'Spiel beendet'}
           </h1>
           <p className="text-sm text-slate-300">
@@ -34,11 +35,11 @@ export function GameOverView({ user, room, send, onLeave }: GameOverViewProps) {
           {room.rankings.map((entry, idx) => (
             <div
               key={entry.actorId}
-              className="flex items-center justify-between gap-4 py-3.5"
+              className="flex items-center justify-between gap-3 sm:gap-4 py-3.5"
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                 <span
-                  className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm tabular-nums shrink-0 ${
+                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center font-bold text-xs sm:text-sm tabular-nums shrink-0 ${
                     idx === 0
                       ? 'bg-amber-400 text-slate-950'
                       : idx === 1
@@ -50,8 +51,18 @@ export function GameOverView({ user, room, send, onLeave }: GameOverViewProps) {
                 >
                   {idx + 1}
                 </span>
+                <div className="flex -space-x-2 shrink-0">
+                  {(entry.memberIcons ?? []).slice(0, 4).map((icon, i) => (
+                    <PlayerAvatar
+                      key={`${entry.actorId}-ic-${i}`}
+                      icon={icon}
+                      size="xs"
+                      className="ring-2 ring-[#0b162c]"
+                    />
+                  ))}
+                </div>
                 <div className="min-w-0">
-                  <p className="font-bold text-white truncate">{entry.label}</p>
+                  <p className="font-bold text-white text-sm sm:text-base truncate">{entry.label}</p>
                   {entry.memberNames.length > 1 && (
                     <p className="text-xs text-slate-400 truncate">
                       {entry.memberNames.join(', ')}
