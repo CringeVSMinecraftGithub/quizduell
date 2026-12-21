@@ -1,4 +1,4 @@
-import type { CategoryRecord, PointValue, QuestionRecord } from '../src/types.ts';
+import type { CategoryRecord, PointValue, QuestionRecord } from '../src/types';
 
 export interface SeedCategorySpec {
   id: string;

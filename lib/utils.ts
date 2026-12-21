@@ -70,7 +70,6 @@ export function isAnswerMatch(submitted: string, acceptedAnswers: string[], prim
   for (const cand of candidates) {
     if (normSub === cand) return true;
   }
-  // Allow compact match for numbers/units without spaces (e.g. "42.195 km" vs "42195km")
   const compactSub = normSub.replace(/\s+/g, '');
   for (const cand of candidates) {
     const compactCand = cand.replace(/\s+/g, '');

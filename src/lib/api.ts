@@ -1,12 +1,9 @@
-const BACKEND_BASE = (import.meta.env.VITE_BACKEND_URL ?? '').trim().replace(/\/$/, '');
-
 export async function apiFetch<T>(
   url: string,
   options: RequestInit = {}
 ): Promise<{ ok: true; data: T } | { ok: false; status: number; error: string }> {
   try {
-    const fullUrl = url.startsWith('http') ? url : `${BACKEND_BASE}${url}`;
-    const res = await fetch(fullUrl, {
+    const res = await fetch(url, {
       ...options,
       credentials: 'include',
       headers: {

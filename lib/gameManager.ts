@@ -1,0 +1,1117 @@
+import {
+  POINT_VALUES,
+  type ActiveQuestionState,
+  type BoardCell,
+  type CategoryRecord,
+  type GameMode,
+  type PointValue,
+  type PublicUser,
+  type QuestionRecord,
+  type RoomMember,
+  type RoomPhase,
+  type RoomRankingEntry,
+  type RoomSnapshot,
+  type TeamId,
+  type TeamState,
+} from '../src/types';
+import { db } from './db';
+import { getStore } from './redis';
+import { generateId, generateRoomCode, isAnswerMatch } from './utils';
+
+const MAX_MEMBERS = 8;
+const MAX_TEAM_SIZE = 4;
+const ROOM_TTL_SECONDS = 60 * 60 * 24; // 24 hours
+const WRONG_REVIEW_MS = 8500;
+const BUZZ_WINDOW_MS = 12000;
+const RESOLVED_DISPLAY_MS = 3200;
+const PRESENCE_STALE_MS = 12000;
+
+const roomKey = (code: string) => `qd:room:${code}`;
+const userRoomKey = (userId: string) => `qd:user_room:${userId}`;
+const buzzLockKey = (code: string, cellKey: string, attemptCount: number) =>
+  `qd:buzz:${code}:${cellKey}:${attemptCount}`;
+
+interface InternalQuestion {
+  cellKey: string;
+  categoryId: string;
+  categoryName: string;
+  points: PointValue;
+  prompt: string;
+  answer: string;
+  acceptedAnswers: string[];
+}
+
+interface StoredMember extends RoomMember {
+  lastSeenMs: number;
+}
+
+interface StoredActiveQuestion extends ActiveQuestionState {
+  sourceQuestion: InternalQuestion;
+}
+
+interface StoredRoom {
+  code: string;
+  version: number;
+  phase: RoomPhase;
+  hostUserId: string;
+  settings: {
+    mode: GameMode;
+    answerTimeSec: number;
+    livesPerActor: number;
+    selectedCategoryIds: string[];
+    hostPlays: boolean;
+  };
+  members: StoredMember[];
+  teams: Record<TeamId, TeamState>;
+  boardCategories: { id: string; name: string }[];
+  boardQuestions: Record<string, InternalQuestion>;
+  board: BoardCell[];
+  turnOrder: string[];
+  turnIndex: number;
+  activeQuestion: StoredActiveQuestion | null;
+  roundNumber: number;
+  lastEventBanner: { text: string; tone: 'success' | 'error' | 'info'; id: string } | null;
+}
+
+function parseRoom(raw: unknown): StoredRoom | null {
+  if (!raw) return null;
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw) as StoredRoom;
+    } catch {
+      return null;
+    }
+  }
+  return raw as StoredRoom;
+}
+
+function createTeamState(id: TeamId, name: string, lives: number): TeamState {
+  return {
+    id,
+    name,
+    score: 0,
+    lives,
+    maxLives: lives,
+    challengeAvailable: true,
+  };
+}
+
+function emitBanner(room: StoredRoom, text: string, tone: 'success' | 'error' | 'info'): void {
+  room.lastEventBanner = { text, tone, id: generateId('bn') };
+}
+
+function getPlayingMembers(room: StoredRoom): StoredMember[] {
+  return room.members.filter((m) => m.isPlaying);
+}
+
+function getActorIdForMember(room: StoredRoom, member: StoredMember): string | null {
+  if (!member.isPlaying) return null;
+  if (room.settings.mode === 'team') return member.team;
+  return member.userId;
+}
+
+function getActorLabel(room: StoredRoom, actorId: string): string {
+  if (room.settings.mode === 'team') {
+    return actorId === 'red' ? room.teams.red.name : room.teams.blue.name;
+  }
+  return room.members.find((m) => m.userId === actorId)?.name ?? 'Spieler';
+}
+
+function getActorAvatarNames(room: StoredRoom, actorId: string): string[] {
+  if (room.settings.mode === 'team') {
+    return room.members.filter((m) => m.isPlaying && m.team === actorId).map((m) => m.name);
+  }
+  const m = room.members.find((item) => item.userId === actorId);
+  return m ? [m.name] : [];
+}
+
+function getActorLives(room: StoredRoom, actorId: string): number {
+  if (room.settings.mode === 'team') {
+    return actorId === 'red' ? room.teams.red.lives : room.teams.blue.lives;
+  }
+  return room.members.find((m) => m.userId === actorId)?.lives ?? 0;
+}
+
+function isActorChallengeAvailable(room: StoredRoom, actorId: string): boolean {
+  if (room.settings.mode === 'team') {
+    return actorId === 'red' ? room.teams.red.challengeAvailable : room.teams.blue.challengeAvailable;
+  }
+  return room.members.find((m) => m.userId === actorId)?.challengeAvailable ?? false;
+}
+
+function setActorChallengeAvailable(room: StoredRoom, actorId: string, val: boolean): void {
+  if (room.settings.mode === 'team') {
+    if (actorId === 'red') room.teams.red.challengeAvailable = val;
+    else room.teams.blue.challengeAvailable = val;
+    return;
+  }
+  const m = room.members.find((item) => item.userId === actorId);
+  if (m) m.challengeAvailable = val;
+}
+
+function adjustActorScoreAndLives(
+  room: StoredRoom,
+  actorId: string,
+  scoreDelta: number,
+  livesDelta: number
+): void {
+  if (room.settings.mode === 'team') {
+    const team = actorId === 'red' ? room.teams.red : room.teams.blue;
+    team.score += scoreDelta;
+    team.lives = Math.max(0, Math.min(team.maxLives, team.lives + livesDelta));
+    return;
+  }
+  const m = room.members.find((item) => item.userId === actorId);
+  if (m) {
+    m.score += scoreDelta;
+    m.lives = Math.max(0, Math.min(m.maxLives, m.lives + livesDelta));
+  }
+}
+
+function getAliveActorIds(room: StoredRoom): string[] {
+  return room.turnOrder.filter((id) => getActorLives(room, id) > 0);
+}
+
+function getEligibleStealActorIds(room: StoredRoom, attempted: string[]): string[] {
+  return getAliveActorIds(room).filter((id) => !attempted.includes(id));
+}
+
+function autoBalanceTeams(room: StoredRoom): void {
+  const playing = getPlayingMembers(room);
+  let redCount = 0;
+  let blueCount = 0;
+  playing.forEach((m) => {
+    if (m.team === 'red' && redCount < MAX_TEAM_SIZE) redCount++;
+    else if (m.team === 'blue' && blueCount < MAX_TEAM_SIZE) blueCount++;
+    else m.team = null;
+  });
+  playing.forEach((m) => {
+    if (!m.team) {
+      if (redCount <= blueCount && redCount < MAX_TEAM_SIZE) {
+        m.team = 'red';
+        redCount++;
+      } else {
+        m.team = 'blue';
+        blueCount++;
+      }
+    }
+  });
+  room.members.forEach((m) => {
+    if (!m.isPlaying) m.team = null;
+  });
+}
+
+function nextColorIndex(room: StoredRoom): number {
+  const used = new Set(room.members.map((m) => m.colorIndex));
+  for (let i = 0; i < MAX_MEMBERS; i++) {
+    if (!used.has(i)) return i;
+  }
+  return room.members.length % MAX_MEMBERS;
+}
+
+function buildRankings(room: StoredRoom): RoomRankingEntry[] {
+  if (room.settings.mode === 'team') {
+    return (['red', 'blue'] as TeamId[])
+      .map((id) => {
+        const team = room.teams[id];
+        const memberNames = room.members
+          .filter((m) => m.isPlaying && m.team === id)
+          .map((m) => m.name);
+        return {
+          actorId: id,
+          label: team.name,
+          score: team.score,
+          lives: team.lives,
+          maxLives: team.maxLives,
+          memberNames,
+          team: id,
+        };
+      })
+      .sort((a, b) => b.score - a.score || b.lives - a.lives);
+  }
+  return getPlayingMembers(room)
+    .map((m) => ({
+      actorId: m.userId,
+      label: m.name,
+      score: m.score,
+      lives: m.lives,
+      maxLives: m.maxLives,
+      memberNames: [m.name],
+      colorIndex: m.colorIndex,
+    }))
+    .sort((a, b) => b.score - a.score || b.lives - a.lives);
+}
+
+function getStartReadiness(
+  room: StoredRoom,
+  allCats: CategoryRecord[]
+): { allReady: boolean; reason: string | null } {
+  const playing = getPlayingMembers(room);
+  if (playing.length < 2) {
+    return { allReady: false, reason: 'Mindestens 2 aktive Spieler werden benötigt.' };
+  }
+  if (room.settings.mode === 'team') {
+    const redCount = playing.filter((m) => m.team === 'red').length;
+    const blueCount = playing.filter((m) => m.team === 'blue').length;
+    if (redCount < 1 || blueCount < 1) {
+      return { allReady: false, reason: 'Jedes Team braucht mindestens 1 Spieler.' };
+    }
+    if (redCount > MAX_TEAM_SIZE || blueCount > MAX_TEAM_SIZE) {
+      return { allReady: false, reason: 'Maximal 4 Spieler pro Team erlaubt.' };
+    }
+  }
+  const notReady = playing.filter((m) => !m.ready);
+  if (notReady.length > 0) {
+    return {
+      allReady: false,
+      reason: `Warte auf Bereit: ${notReady.map((m) => m.name).join(', ')}`,
+    };
+  }
+  const chosenCats = room.settings.selectedCategoryIds.filter((id) =>
+    allCats.some((c) => c.id === id)
+  );
+  if (chosenCats.length < 1) {
+    return { allReady: false, reason: 'Mindestens eine Kategorie muss gewählt sein.' };
+  }
+  return { allReady: true, reason: null };
+}
+
+function markCellSolved(
+  room: StoredRoom,
+  cellKey: string,
+  actorId: string | null,
+  outcome: 'correct' | 'unanswered'
+): void {
+  const cell = room.board.find((c) => c.key === cellKey);
+  if (!cell) return;
+  cell.used = true;
+  cell.outcome = outcome;
+  cell.solvedByActorId = actorId;
+  cell.solvedByLabel = actorId ? getActorLabel(room, actorId) : null;
+}
+
+function revealUnansweredAndClose(room: StoredRoom, aq: StoredActiveQuestion, nowMs: number): void {
+  markCellSolved(room, aq.cellKey, null, 'unanswered');
+  aq.stage = 'resolved';
+  aq.revealedAnswer = aq.sourceQuestion.answer;
+  aq.deadlineMs = nowMs + RESOLVED_DISPLAY_MS;
+  aq.statusMessage = `Niemand wusste es. Richtige Antwort: ${aq.sourceQuestion.answer}`;
+}
+
+function advanceAfterWrong(room: StoredRoom, aq: StoredActiveQuestion, nowMs: number): void {
+  const eligible = getEligibleStealActorIds(room, aq.attemptedActorIds);
+  if (eligible.length > 0) {
+    aq.stage = 'buzz_open';
+    aq.deadlineMs = nowMs + BUZZ_WINDOW_MS;
+    aq.challengeReviewerUserId = null;
+    aq.challengeReviewerName = null;
+  } else {
+    revealUnansweredAndClose(room, aq, nowMs);
+  }
+}
+
+function processWrongOutcome(
+  room: StoredRoom,
+  aq: StoredActiveQuestion,
+  submitted: string,
+  byName: string,
+  wasTimeout: boolean,
+  nowMs: number
+): void {
+  const penalty = Math.floor(aq.points / 2);
+  adjustActorScoreAndLives(room, aq.actorId, -penalty, -1);
+  if (!aq.attemptedActorIds.includes(aq.actorId)) {
+    aq.attemptedActorIds.push(aq.actorId);
+  }
+  aq.lastSubmittedAnswer = submitted || null;
+  aq.lastSubmittedByName = byName;
+  aq.lastWasTimeout = wasTimeout;
+  aq.lastWasCorrect = false;
+
+  const canChallenge =
+    !wasTimeout && submitted.length > 0 && isActorChallengeAvailable(room, aq.actorId);
+  if (canChallenge) {
+    aq.stage = 'wrong_review';
+    aq.deadlineMs = nowMs + WRONG_REVIEW_MS;
+    aq.statusMessage = `Falsch! -${penalty} Punkte & -1 Leben für ${aq.actorLabel}.`;
+    emitBanner(room, `${aq.actorLabel} liegt falsch (-${penalty} Pkt).`, 'error');
+  } else {
+    aq.statusMessage = wasTimeout
+      ? `Zeit abgelaufen! -${penalty} Punkte & -1 Leben für ${aq.actorLabel}.`
+      : `Falsch! -${penalty} Punkte & -1 Leben für ${aq.actorLabel}.`;
+    emitBanner(
+      room,
+      `${aq.actorLabel}: ${wasTimeout ? 'Zeit abgelaufen' : 'Falsch'} (-${penalty} Pkt).`,
+      'error'
+    );
+    advanceAfterWrong(room, aq, nowMs);
+  }
+}
+
+function finishActiveQuestion(room: StoredRoom): void {
+  const aq = room.activeQuestion;
+  const prevOriginal = aq?.originalActorId ?? null;
+  room.activeQuestion = null;
+
+  const remainingCells = room.board.some((c) => !c.used);
+  const aliveActors = getAliveActorIds(room);
+
+  if (!remainingCells || aliveActors.length <= 1) {
+    room.phase = 'gameover';
+    const winner = buildRankings(room)[0];
+    emitBanner(
+      room,
+      winner ? `Spiel vorbei! ${winner.label} gewinnt!` : 'Spiel vorbei!',
+      'success'
+    );
+    return;
+  }
+
+  const startIdx = prevOriginal ? Math.max(0, room.turnOrder.indexOf(prevOriginal)) : room.turnIndex;
+  for (let step = 1; step <= room.turnOrder.length; step++) {
+    const candidateIdx = (startIdx + step) % room.turnOrder.length;
+    const candidateId = room.turnOrder[candidateIdx];
+    if (getActorLives(room, candidateId) > 0) {
+      room.turnIndex = candidateIdx;
+      if (candidateIdx <= startIdx) room.roundNumber++;
+      break;
+    }
+  }
+}
+
+/**
+ * Serverless-safe deterministic timer advancement.
+ * Runs automatically on every poll and before every mutation.
+ */
+function advanceRoomTimers(room: StoredRoom, nowMs: number): boolean {
+  let changed = false;
+  // Loop up to 4 times in case deadlines chained immediately
+  for (let i = 0; i < 4; i++) {
+    const aq = room.activeQuestion;
+    if (!aq || aq.deadlineMs === null || nowMs < aq.deadlineMs) break;
+
+    if (aq.stage === 'answering') {
+      processWrongOutcome(room, aq, '', 'Zeit abgelaufen', true, nowMs);
+      changed = true;
+    } else if (aq.stage === 'wrong_review') {
+      advanceAfterWrong(room, aq, nowMs);
+      changed = true;
+    } else if (aq.stage === 'buzz_open') {
+      revealUnansweredAndClose(room, aq, nowMs);
+      changed = true;
+    } else if (aq.stage === 'resolved') {
+      finishActiveQuestion(room);
+      changed = true;
+    } else {
+      break;
+    }
+  }
+  return changed;
+}
+
+function buildSnapshotForUser(
+  room: StoredRoom,
+  viewerUserId: string,
+  allCats: CategoryRecord[],
+  nowMs: number
+): RoomSnapshot {
+  const host = room.members.find((m) => m.userId === room.hostUserId);
+  const turnActorId =
+    room.phase === 'playing' && room.turnOrder.length > 0
+      ? room.turnOrder[room.turnIndex % room.turnOrder.length]
+      : null;
+  const { allReady, reason } = getStartReadiness(room, allCats);
+
+  let activeQuestion: ActiveQuestionState | null = null;
+  if (room.activeQuestion) {
+    const aq = room.activeQuestion;
+    const includeReviewAnswers =
+      aq.stage === 'challenge' &&
+      (viewerUserId === aq.challengeReviewerUserId || viewerUserId === room.hostUserId);
+    activeQuestion = {
+      cellKey: aq.cellKey,
+      categoryId: aq.categoryId,
+      categoryName: aq.categoryName,
+      points: aq.points,
+      prompt: aq.prompt,
+      stage: aq.stage,
+      originalActorId: aq.originalActorId,
+      actorId: aq.actorId,
+      actorLabel: aq.actorLabel,
+      actorAvatarNames: aq.actorAvatarNames,
+      isSteal: aq.isSteal,
+      attemptedActorIds: [...aq.attemptedActorIds],
+      deadlineMs: aq.deadlineMs,
+      lastSubmittedAnswer: aq.lastSubmittedAnswer,
+      lastSubmittedByName: aq.lastSubmittedByName,
+      lastWasTimeout: aq.lastWasTimeout,
+      lastWasCorrect: aq.lastWasCorrect,
+      revealedAnswer: aq.revealedAnswer,
+      challengeReviewerUserId: aq.challengeReviewerUserId,
+      challengeReviewerName: aq.challengeReviewerName,
+      acceptedAnswersForReview: includeReviewAnswers
+        ? aq.sourceQuestion.acceptedAnswers
+        : undefined,
+      statusMessage: aq.statusMessage,
+    };
+  }
+
+  return {
+    code: room.code,
+    phase: room.phase,
+    hostUserId: room.hostUserId,
+    hostName: host?.name ?? 'Host',
+    settings: { ...room.settings, selectedCategoryIds: [...room.settings.selectedCategoryIds] },
+    members: room.members.map(({ lastSeenMs, ...m }) => ({
+      ...m,
+      connected: nowMs - lastSeenMs < 20000,
+    })),
+    teams: {
+      red: { ...room.teams.red },
+      blue: { ...room.teams.blue },
+    },
+    categories:
+      room.boardCategories.length > 0
+        ? room.boardCategories
+        : allCats
+            .filter((c) => room.settings.selectedCategoryIds.includes(c.id))
+            .slice(0, 6)
+            .map((c) => ({ id: c.id, name: c.name })),
+    board: room.board.map((c) => ({ ...c })),
+    turnActorId,
+    turnActorLabel: turnActorId ? getActorLabel(room, turnActorId) : null,
+    activeQuestion,
+    roundNumber: room.roundNumber,
+    rankings: buildRankings(room),
+    serverTimeMs: nowMs,
+    canSwitchToTeam: room.members.length >= 3,
+    allReadyToStart: allReady,
+    startBlockReason: reason,
+    lastEventBanner: room.lastEventBanner,
+  };
+}
+
+async function loadRoom(code: string): Promise<StoredRoom | null> {
+  const store = getStore();
+  const raw = await store.get<StoredRoom>(roomKey(code));
+  return parseRoom(raw);
+}
+
+async function saveRoom(room: StoredRoom): Promise<void> {
+  const store = getStore();
+  room.version = (room.version ?? 0) + 1;
+  await store.set(roomKey(room.code), room, { ex: ROOM_TTL_SECONDS });
+}
+
+export const gameManager = {
+  async getUserActiveRoomCode(userId: string): Promise<string | null> {
+    const store = getStore();
+    const code = await store.get<string>(userRoomKey(userId));
+    if (!code) return null;
+    const room = await loadRoom(code);
+    if (!room || !room.members.some((m) => m.userId === userId)) {
+      await store.del(userRoomKey(userId));
+      return null;
+    }
+    return code;
+  },
+
+  async roomExists(code: string): Promise<boolean> {
+    const room = await loadRoom(code);
+    return room !== null;
+  },
+
+  async createRoomForUser(user: PublicUser): Promise<string> {
+    const store = getStore();
+    const cats = await db.listCategories();
+    const defaultCatIds = cats.slice(0, 6).map((c) => c.id);
+
+    let code = generateRoomCode();
+    for (let i = 0; i < 40; i++) {
+      const exists = await store.get(roomKey(code));
+      if (!exists) break;
+      code = generateRoomCode();
+    }
+
+    const nowMs = Date.now();
+    const room: StoredRoom = {
+      code,
+      version: 1,
+      phase: 'lobby',
+      hostUserId: user.id,
+      settings: {
+        mode: 'ffa',
+        answerTimeSec: 25,
+        livesPerActor: 3,
+        selectedCategoryIds: defaultCatIds,
+        hostPlays: false,
+      },
+      members: [
+        {
+          userId: user.id,
+          name: user.name,
+          username: user.username,
+          isHost: true,
+          isPlaying: false,
+          ready: false,
+          connected: true,
+          lastSeenMs: nowMs,
+          team: null,
+          colorIndex: 0,
+          score: 0,
+          lives: 3,
+          maxLives: 3,
+          challengeAvailable: true,
+        },
+      ],
+      teams: {
+        red: createTeamState('red', 'Team Rot', 3),
+        blue: createTeamState('blue', 'Team Blau', 3),
+      },
+      boardCategories: [],
+      boardQuestions: {},
+      board: [],
+      turnOrder: [],
+      turnIndex: 0,
+      activeQuestion: null,
+      roundNumber: 1,
+      lastEventBanner: null,
+    };
+
+    await store.set(roomKey(code), room, { ex: ROOM_TTL_SECONDS });
+    await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
+    return code;
+  },
+
+  async getRoomSnapshot(code: string, user: PublicUser): Promise<{ room?: RoomSnapshot; error?: string; status?: number }> {
+    const room = await loadRoom(code);
+    if (!room) return { error: `Raum „${code}“ existiert nicht.`, status: 404 };
+
+    const member = room.members.find((m) => m.userId === user.id);
+    if (!member) {
+      return { error: 'Du bist kein Mitglied dieses Raums.', status: 403 };
+    }
+
+    const nowMs = Date.now();
+    let dirty = advanceRoomTimers(room, nowMs);
+    if (nowMs - member.lastSeenMs > PRESENCE_STALE_MS) {
+      member.lastSeenMs = nowMs;
+      member.connected = true;
+      dirty = true;
+    }
+
+    if (dirty) {
+      await saveRoom(room);
+    }
+
+    const allCats = await db.listCategories();
+    return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
+  },
+
+  async joinRoom(code: string, user: PublicUser): Promise<{ room?: RoomSnapshot; error?: string; status?: number }> {
+    const store = getStore();
+    const room = await loadRoom(code);
+    if (!room) return { error: `Raum „${code}“ existiert nicht.`, status: 404 };
+
+    const nowMs = Date.now();
+    advanceRoomTimers(room, nowMs);
+
+    const existing = room.members.find((m) => m.userId === user.id);
+    if (existing) {
+      existing.connected = true;
+      existing.lastSeenMs = nowMs;
+      existing.name = user.name;
+      await saveRoom(room);
+      await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
+      const allCats = await db.listCategories();
+      return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
+    }
+
+    if (room.phase !== 'lobby') {
+      return { error: 'Dieses Spiel läuft bereits.', status: 409 };
+    }
+    if (room.members.length >= MAX_MEMBERS) {
+      return { error: 'Dieser Raum ist bereits voll (maximal 8 Personen).', status: 409 };
+    }
+
+    const newMember: StoredMember = {
+      userId: user.id,
+      name: user.name,
+      username: user.username,
+      isHost: false,
+      isPlaying: true,
+      ready: false,
+      connected: true,
+      lastSeenMs: nowMs,
+      team: null,
+      colorIndex: nextColorIndex(room),
+      score: 0,
+      lives: room.settings.livesPerActor,
+      maxLives: room.settings.livesPerActor,
+      challengeAvailable: true,
+    };
+
+    room.members.push(newMember);
+    if (room.settings.mode === 'team') {
+      autoBalanceTeams(room);
+    }
+    emitBanner(room, `${user.name} ist beigetreten.`, 'info');
+    await saveRoom(room);
+    await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
+
+    const allCats = await db.listCategories();
+    return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
+  },
+
+  async leaveRoom(code: string, user: PublicUser): Promise<{ ok: true }> {
+    const store = getStore();
+    await store.del(userRoomKey(user.id));
+
+    const room = await loadRoom(code);
+    if (!room) return { ok: true };
+
+    const idx = room.members.findIndex((m) => m.userId === user.id);
+    if (idx === -1) return { ok: true };
+
+    const leaving = room.members[idx];
+    if (room.phase === 'lobby') {
+      room.members.splice(idx, 1);
+      if (room.members.length === 0) {
+        await store.del(roomKey(code));
+        return { ok: true };
+      }
+      if (leaving.isHost) {
+        room.members[0].isHost = true;
+        room.hostUserId = room.members[0].userId;
+        if (!room.settings.hostPlays) {
+          room.members[0].isPlaying = false;
+          room.members[0].team = null;
+        }
+      }
+      if (room.members.length < 3 && room.settings.mode === 'team') {
+        room.settings.mode = 'ffa';
+        room.members.forEach((m) => {
+          m.team = null;
+        });
+      }
+      emitBanner(room, `${leaving.name} hat den Raum verlassen.`, 'info');
+      await saveRoom(room);
+    } else {
+      leaving.connected = false;
+      leaving.lastSeenMs = 0;
+      await saveRoom(room);
+    }
+    return { ok: true };
+  },
+
+  async performAction(
+    code: string,
+    user: PublicUser,
+    msg: Record<string, unknown>
+  ): Promise<{ room?: RoomSnapshot; left?: boolean; error?: string; status?: number }> {
+    const type = typeof msg.type === 'string' ? msg.type : '';
+
+    if (type === 'room:leave') {
+      await this.leaveRoom(code, user);
+      return { left: true };
+    }
+
+    const room = await loadRoom(code);
+    if (!room) return { error: 'Raum wurde nicht gefunden.', status: 404 };
+
+    const member = room.members.find((m) => m.userId === user.id);
+    if (!member) return { error: 'Du bist kein Mitglied dieses Raums.', status: 403 };
+
+    const nowMs = Date.now();
+    advanceRoomTimers(room, nowMs);
+    member.lastSeenMs = nowMs;
+    member.connected = true;
+
+    const allCats = await db.listCategories();
+
+    switch (type) {
+      case 'lobby:set_ready': {
+        if (room.phase !== 'lobby' || !member.isPlaying) break;
+        member.ready = Boolean(msg.ready);
+        break;
+      }
+
+      case 'lobby:set_team': {
+        if (room.phase !== 'lobby' || room.settings.mode !== 'team' || !member.isPlaying) break;
+        const team = msg.team === 'red' || msg.team === 'blue' ? msg.team : null;
+        if (!team) break;
+        const targetCount = room.members.filter(
+          (m) => m.isPlaying && m.team === team && m.userId !== member.userId
+        ).length;
+        if (targetCount >= MAX_TEAM_SIZE) {
+          return { error: `In diesem Team sind bereits maximal ${MAX_TEAM_SIZE} Spieler.`, status: 409 };
+        }
+        member.team = team;
+        member.ready = false;
+        break;
+      }
+
+      case 'lobby:update_settings': {
+        if (room.phase !== 'lobby') break;
+        if (room.hostUserId !== user.id) {
+          return { error: 'Nur der Host darf Einstellungen ändern.', status: 403 };
+        }
+        if (typeof msg.hostPlays === 'boolean') {
+          room.settings.hostPlays = msg.hostPlays;
+          const host = room.members.find((m) => m.userId === room.hostUserId);
+          if (host) {
+            host.isPlaying = msg.hostPlays;
+            host.ready = false;
+            if (!msg.hostPlays) host.team = null;
+          }
+          if (room.settings.mode === 'team') autoBalanceTeams(room);
+        }
+        if (msg.mode === 'ffa' || msg.mode === 'team') {
+          if (msg.mode === 'team' && room.members.length < 3) {
+            return { error: 'Team-Modus ist erst ab 3 Personen in der Lobby verfügbar.', status: 400 };
+          }
+          room.settings.mode = msg.mode;
+          if (msg.mode === 'team') autoBalanceTeams(room);
+          else {
+            room.members.forEach((m) => {
+              m.team = null;
+            });
+          }
+        }
+        if (typeof msg.answerTimeSec === 'number' && Number.isFinite(msg.answerTimeSec)) {
+          room.settings.answerTimeSec = Math.max(10, Math.min(90, Math.round(msg.answerTimeSec)));
+        }
+        if (typeof msg.livesPerActor === 'number' && Number.isFinite(msg.livesPerActor)) {
+          const lives = Math.max(1, Math.min(6, Math.round(msg.livesPerActor)));
+          room.settings.livesPerActor = lives;
+          room.members.forEach((m) => {
+            m.lives = lives;
+            m.maxLives = lives;
+          });
+          room.teams.red.lives = lives;
+          room.teams.red.maxLives = lives;
+          room.teams.blue.lives = lives;
+          room.teams.blue.maxLives = lives;
+        }
+        if (Array.isArray(msg.selectedCategoryIds)) {
+          const validIds = new Set(allCats.map((c) => c.id));
+          const clean = msg.selectedCategoryIds
+            .filter((id): id is string => typeof id === 'string' && validIds.has(id))
+            .slice(0, 6);
+          if (clean.length > 0) {
+            room.settings.selectedCategoryIds = Array.from(new Set(clean));
+          }
+        }
+        break;
+      }
+
+      case 'lobby:start': {
+        if (room.phase !== 'lobby') break;
+        if (room.hostUserId !== user.id) {
+          return { error: 'Nur der Host darf das Spiel starten.', status: 403 };
+        }
+        const { allReady, reason } = getStartReadiness(room, allCats);
+        if (!allReady) {
+          return { error: reason ?? 'Noch nicht alle bereit.', status: 400 };
+        }
+        const chosenCats = room.settings.selectedCategoryIds
+          .map((id) => allCats.find((c) => c.id === id))
+          .filter((c): c is CategoryRecord => Boolean(c))
+          .slice(0, 6);
+        if (chosenCats.length === 0) {
+          return { error: 'Keine Kategorien verfügbar.', status: 400 };
+        }
+
+        const allQuestions = await db.listQuestions();
+        room.boardCategories = chosenCats.map((c) => ({ id: c.id, name: c.name }));
+        room.boardQuestions = {};
+        room.board = [];
+
+        for (const cat of chosenCats) {
+          for (const pts of POINT_VALUES) {
+            const pool = allQuestions.filter((q) => q.categoryId === cat.id && q.points === pts);
+            const key = `${cat.id}_${pts}`;
+            if (pool.length === 0) {
+              room.board.push({
+                key,
+                categoryId: cat.id,
+                points: pts,
+                used: true,
+                solvedByActorId: null,
+                solvedByLabel: null,
+                outcome: null,
+              });
+            } else {
+              const picked: QuestionRecord = pool[Math.floor(Math.random() * pool.length)];
+              room.boardQuestions[key] = {
+                cellKey: key,
+                categoryId: cat.id,
+                categoryName: cat.name,
+                points: pts,
+                prompt: picked.prompt,
+                answer: picked.answer,
+                acceptedAnswers: picked.acceptedAnswers,
+              };
+              room.board.push({
+                key,
+                categoryId: cat.id,
+                points: pts,
+                used: false,
+                solvedByActorId: null,
+                solvedByLabel: null,
+                outcome: null,
+              });
+            }
+          }
+        }
+
+        const lives = room.settings.livesPerActor;
+        room.members.forEach((m) => {
+          m.score = 0;
+          m.lives = lives;
+          m.maxLives = lives;
+          m.challengeAvailable = true;
+        });
+        room.teams.red = createTeamState('red', 'Team Rot', lives);
+        room.teams.blue = createTeamState('blue', 'Team Blau', lives);
+        room.turnOrder =
+          room.settings.mode === 'team'
+            ? ['red', 'blue']
+            : getPlayingMembers(room).map((m) => m.userId);
+        room.turnIndex = 0;
+        room.roundNumber = 1;
+        room.activeQuestion = null;
+        room.phase = 'playing';
+
+        const firstLabel = getActorLabel(room, room.turnOrder[0]);
+        emitBanner(room, `Das Spiel startet! ${firstLabel} beginnt.`, 'info');
+        break;
+      }
+
+      case 'game:pick_cell': {
+        if (room.phase !== 'playing') break;
+        if (room.activeQuestion) {
+          return { error: 'Es läuft gerade schon eine Frage.', status: 409 };
+        }
+        const cellKey = typeof msg.cellKey === 'string' ? msg.cellKey : '';
+        const actorId = getActorIdForMember(room, member);
+        const turnActorId = room.turnOrder[room.turnIndex % room.turnOrder.length];
+        if (!actorId || actorId !== turnActorId) {
+          return { error: 'Du bist gerade nicht an der Reihe.', status: 403 };
+        }
+        const cell = room.board.find((c) => c.key === cellKey);
+        const q = room.boardQuestions[cellKey];
+        if (!cell || cell.used || !q) {
+          return { error: 'Dieses Feld ist bereits gespielt.', status: 409 };
+        }
+
+        room.activeQuestion = {
+          sourceQuestion: q,
+          cellKey: q.cellKey,
+          categoryId: q.categoryId,
+          categoryName: q.categoryName,
+          points: q.points,
+          prompt: q.prompt,
+          stage: 'answering',
+          originalActorId: actorId,
+          actorId,
+          actorLabel: getActorLabel(room, actorId),
+          actorAvatarNames: getActorAvatarNames(room, actorId),
+          isSteal: false,
+          attemptedActorIds: [],
+          deadlineMs: nowMs + room.settings.answerTimeSec * 1000,
+          lastSubmittedAnswer: null,
+          lastSubmittedByName: null,
+          lastWasTimeout: false,
+          lastWasCorrect: null,
+          revealedAnswer: null,
+          challengeReviewerUserId: null,
+          challengeReviewerName: null,
+          statusMessage: null,
+        };
+        break;
+      }
+
+      case 'game:submit_answer': {
+        if (room.phase !== 'playing' || !room.activeQuestion) break;
+        const aq = room.activeQuestion;
+        if (aq.stage !== 'answering') break;
+
+        const actorId = getActorIdForMember(room, member);
+        if (!actorId || actorId !== aq.actorId) {
+          return { error: 'Nur die aktive Person oder das aktive Team darf antworten.', status: 403 };
+        }
+        const rawAnswer = typeof msg.answer === 'string' ? msg.answer.slice(0, 180) : '';
+        const answer = rawAnswer.trim();
+        if (!answer) {
+          return { error: 'Bitte gib eine Antwort ein.', status: 400 };
+        }
+
+        const correct = isAnswerMatch(answer, aq.sourceQuestion.acceptedAnswers, aq.sourceQuestion.answer);
+        if (correct) {
+          adjustActorScoreAndLives(room, actorId, aq.points, 0);
+          markCellSolved(room, aq.cellKey, actorId, 'correct');
+          aq.stage = 'resolved';
+          aq.lastSubmittedAnswer = answer;
+          aq.lastSubmittedByName = member.name;
+          aq.lastWasCorrect = true;
+          aq.lastWasTimeout = false;
+          aq.revealedAnswer = aq.sourceQuestion.answer;
+          aq.deadlineMs = nowMs + RESOLVED_DISPLAY_MS;
+          aq.statusMessage = `Richtig! +${aq.points} Punkte für ${aq.actorLabel}.`;
+          emitBanner(room, `${aq.actorLabel} antwortet richtig (+${aq.points})!`, 'success');
+        } else {
+          processWrongOutcome(room, aq, answer, member.name, false, nowMs);
+        }
+        break;
+      }
+
+      case 'game:skip_wrong_review': {
+        if (!room.activeQuestion || room.activeQuestion.stage !== 'wrong_review') break;
+        const aq = room.activeQuestion;
+        const actorId = getActorIdForMember(room, member);
+        if (user.id === room.hostUserId || actorId === aq.actorId) {
+          advanceAfterWrong(room, aq, nowMs);
+        }
+        break;
+      }
+
+      case 'game:challenge': {
+        if (!room.activeQuestion || room.activeQuestion.stage !== 'wrong_review') break;
+        const aq = room.activeQuestion;
+        const actorId = getActorIdForMember(room, member);
+        if (!actorId || actorId !== aq.actorId) {
+          return { error: 'Nur die Person/das Team mit der falschen Antwort darf challengen.', status: 403 };
+        }
+        if (!isActorChallengeAvailable(room, actorId)) {
+          return { error: 'Kein Challenge-Joker mehr verfügbar.', status: 409 };
+        }
+
+        const hostMember = room.members.find((m) => m.userId === room.hostUserId);
+        const hostActorId = hostMember ? getActorIdForMember(room, hostMember) : null;
+        let reviewer = hostMember && hostActorId !== actorId ? hostMember : undefined;
+        if (!reviewer) {
+          reviewer = room.members.find(
+            (m) => m.isPlaying && getActorIdForMember(room, m) !== actorId
+          );
+        }
+        if (!reviewer) reviewer = hostMember;
+
+        aq.stage = 'challenge';
+        aq.deadlineMs = null;
+        aq.challengeReviewerUserId = reviewer?.userId ?? room.hostUserId;
+        aq.challengeReviewerName = reviewer?.name ?? 'Host';
+        aq.statusMessage = `Challenge! ${aq.challengeReviewerName} prüft die Antwort manuell.`;
+        emitBanner(room, `${aq.actorLabel} zieht den Challenge-Joker!`, 'info');
+        break;
+      }
+
+      case 'game:resolve_challenge': {
+        if (!room.activeQuestion || room.activeQuestion.stage !== 'challenge') break;
+        const aq = room.activeQuestion;
+        if (user.id !== aq.challengeReviewerUserId && user.id !== room.hostUserId) {
+          return { error: 'Nur der prüfende Host darf diese Challenge entscheiden.', status: 403 };
+        }
+        const approved = Boolean(msg.approved);
+        if (approved) {
+          const penalty = Math.floor(aq.points / 2);
+          adjustActorScoreAndLives(room, aq.actorId, penalty + aq.points, 1);
+          setActorChallengeAvailable(room, aq.actorId, true);
+          markCellSolved(room, aq.cellKey, aq.actorId, 'correct');
+          aq.stage = 'resolved';
+          aq.lastWasCorrect = true;
+          aq.revealedAnswer = aq.sourceQuestion.answer;
+          aq.deadlineMs = nowMs + RESOLVED_DISPLAY_MS;
+          aq.statusMessage = `Challenge angenommen! +${aq.points} Punkte & Joker bleibt erhalten.`;
+          emitBanner(room, `Challenge für ${aq.actorLabel} angenommen!`, 'success');
+        } else {
+          setActorChallengeAvailable(room, aq.actorId, false);
+          aq.statusMessage = `Challenge abgelehnt! Der Joker von ${aq.actorLabel} ist verbraucht.`;
+          emitBanner(room, 'Challenge abgelehnt – Joker weg.', 'error');
+          advanceAfterWrong(room, aq, nowMs);
+        }
+        break;
+      }
+
+      case 'game:buzz': {
+        if (!room.activeQuestion || room.activeQuestion.stage !== 'buzz_open') {
+          return { error: 'Buzzer ist gerade nicht aktiv.', status: 409 };
+        }
+        const aq = room.activeQuestion;
+        const actorId = getActorIdForMember(room, member);
+        if (!actorId) {
+          return { error: 'Zuschauer können nicht buzzern.', status: 403 };
+        }
+        if (getActorLives(room, actorId) <= 0) {
+          return { error: 'Du hast keine Leben mehr.', status: 403 };
+        }
+        if (aq.attemptedActorIds.includes(actorId)) {
+          return { error: 'Ihr habt diese Frage bereits beantwortet.', status: 409 };
+        }
+
+        // Atomic Redis NX lock prevents double-steal race across concurrent Vercel instances
+        const store = getStore();
+        const lockKey = buzzLockKey(room.code, aq.cellKey, aq.attemptedActorIds.length);
+        const won = await store.set(lockKey, actorId, { nx: true, ex: 30 });
+        if (won !== 'OK') {
+          return { error: 'Zu langsam – jemand anderes hat schneller gebuzzert!', status: 409 };
+        }
+
+        aq.stage = 'answering';
+        aq.actorId = actorId;
+        aq.actorLabel = getActorLabel(room, actorId);
+        aq.actorAvatarNames = getActorAvatarNames(room, actorId);
+        aq.isSteal = true;
+        aq.lastSubmittedAnswer = null;
+        aq.lastSubmittedByName = null;
+        aq.lastWasCorrect = null;
+        aq.lastWasTimeout = false;
+        aq.deadlineMs = nowMs + room.settings.answerTimeSec * 1000;
+        aq.statusMessage = `${aq.actorLabel} hat gebuzzert und darf abstauben!`;
+        emitBanner(room, `${aq.actorLabel} hat gebuzzert!`, 'info');
+        break;
+      }
+
+      case 'game:skip_question': {
+        if (room.hostUserId !== user.id || !room.activeQuestion) break;
+        revealUnansweredAndClose(room, room.activeQuestion, nowMs);
+        break;
+      }
+
+      case 'game:end_now': {
+        if (room.hostUserId !== user.id || room.phase !== 'playing') break;
+        room.activeQuestion = null;
+        room.phase = 'gameover';
+        emitBanner(room, 'Host hat die Runde beendet.', 'info');
+        break;
+      }
+
+      case 'game:return_lobby': {
+        if (room.hostUserId !== user.id) break;
+        room.activeQuestion = null;
+        room.phase = 'lobby';
+        room.board = [];
+        room.boardCategories = [];
+        room.boardQuestions = {};
+        room.roundNumber = 1;
+        room.members.forEach((m) => {
+          m.ready = false;
+          m.score = 0;
+          m.lives = room.settings.livesPerActor;
+          m.maxLives = room.settings.livesPerActor;
+          m.challengeAvailable = true;
+        });
+        room.teams.red = createTeamState('red', 'Team Rot', room.settings.livesPerActor);
+        room.teams.blue = createTeamState('blue', 'Team Blau', room.settings.livesPerActor);
+        emitBanner(room, 'Zurück in der Lobby für eine neue Runde!', 'info');
+        break;
+      }
+
+      default:
+        return { error: 'Unbekannte Aktion.', status: 400 };
+    }
+
+    await saveRoom(room);
+    return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
+  },
+};

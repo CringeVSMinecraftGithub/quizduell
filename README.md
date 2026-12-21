@@ -1,31 +1,21 @@
 # Quizduell
 
-Multiplayer-Quizspiel mit Accounts, 6-stelligem Raumcode, Buzzer-Steal, Team-vs-Team-Modus, Challenge-Joker und Admin-Verwaltung.
+Multiplayer-Quizspiel mit Accounts, 6-stelligem Raumcode, Buzzer-Steal, Team-vs-Team-Modus, Challenge-Joker und Admin-Verwaltung – vollständig ausgelegt für **Vercel Serverless + Upstash Redis**.
 
-## Deployment per Link
+## Auf Vercel deployen
 
-### Empfohlen: Render oder Railway (Alles in einem Link)
-Quizduell nutzt einen eigenen Node.js-Server mit **WebSockets (`/ws`)** für Echtzeit-Buzzer und Live-Räume. Diese Plattformen unterstützen WebSockets und den kompletten Server direkt:
+1. Dieses Projekt nach **GitHub** syncen.
+2. Auf **Vercel** ein neues Projekt aus dem GitHub-Repository importieren (Framework: **Vite**, Build Command: `npm run build`, Output Directory: `dist` – bereits in `vercel.json` hinterlegt).
+3. In Vercel unter **Storage** eine **Upstash Redis**-Datenbank erstellen und mit diesem Projekt verbinden. Vercel setzt die benötigten Umgebungsvariablen (`KV_REST_API_URL`/`KV_REST_API_TOKEN` oder `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`) automatisch.
+4. Einmal **Redeploy** auslösen. Danach läuft Quizduell komplett inklusive Accounts, Admin-Bereich, Live-Räumen, Buzzer (atomares Redis-Lock) und Timern direkt unter deinem Vercel-Link.
 
-1. Repo über den GitHub-Button nach GitHub syncen.
-2. Auf **Render** (oder **Railway**) einen neuen **Web Service** mit diesem GitHub-Repo verbinden.
-   - **Build Command:** `npm install && npm run build`
-   - **Start Command:** `npm start`
-   - **Environment Variable:** `NODE_ENV=production`
-3. Nach dem Deploy ist Quizduell inklusive Accounts, Kategorien und Live-Multiplayer direkt über deinen Link erreichbar. *(Tipp: Für dauerhafte Speicherung der Datenbankdatei `data/quizduell-db.json` über Server-Neustarts hinweg eine Persistent Disk auf `/data` bzw. `data` einbinden.)*
+Der allererste registrierte Account erhält automatisch Admin-Rechte. Danach verschwindet der Hinweis auf der Anmeldeseite automatisch. 8 deutsche Kategorien mit 32 Fragen werden beim ersten Zugriff automatisch in Redis angelegt.
 
-### Frontend auf Vercel + Backend separat
-Vercel Serverless unterstützt keine dauerhaften WebSocket-Verbindungen (`/ws`). Wenn du das Frontend auf **Vercel** hosten möchtest:
-
-1. Backend zuerst z. B. auf Render/Railway deployen (`NODE_ENV=production`, `FRONTEND_ORIGIN=https://dein-projekt.vercel.app`).
-2. Das GitHub-Repo auf **Vercel** importieren (`vercel.json` ist bereits konfiguriert).
-3. In Vercel als Environment Variable `VITE_BACKEND_URL=https://dein-backend.onrender.com` setzen und neu deployen.
-
-## Lokal starten
+## Lokal testen
 
 ```bash
 npm install
 npm run dev
 ```
 
-Die App läuft dann unter `http://localhost:3000`. Der allererste registrierte Account erhält automatisch Admin-Rechte.
+Ohne gesetzte Upstash-Umgebungsvariablen nutzt der lokale Entwicklungsserver automatisch einen temporären Arbeitsspeicher-Fallback. Für dauerhafte lokale Speicherung kannst du `UPSTASH_REDIS_REST_URL` und `UPSTASH_REDIS_REST_TOKEN` in einer `.env`-Datei setzen.
