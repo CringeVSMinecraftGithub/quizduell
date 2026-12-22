@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Ban, Flag, UserX, X } from 'lucide-react';
 import { REPORT_REASONS, type ReportReason, type RoomMember } from '../types';
 import { apiFetch } from '../lib/api';
@@ -31,6 +31,14 @@ export function PlayerActionModal({
   const [details, setDetails] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const isFounder = member.username.toLowerCase() === FOUNDER_USERNAME_LOWER || member.role === 'founder';
 

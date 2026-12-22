@@ -32,9 +32,44 @@ const CHALLENGE_REJECTED_MS = 2800;
 const PRESENCE_STALE_MS = 12000;
 
 const roomKey = (code: string) => `qd:room:${code}`;
+const roomLockKey = (code: string) => `qd:lock:room:${code}`;
 const userRoomKey = (userId: string) => `qd:user_room:${userId}`;
 const buzzLockKey = (code: string, cellKey: string, attemptCount: number) =>
   `qd:buzz:${code}:${cellKey}:${attemptCount}`;
+
+async function withRoomLock<T>(code: string, fn: () => Promise<T>): Promise<T> {
+  const store = getStore();
+  const key = roomLockKey(code);
+  const token = generateId('lk');
+  let acquired = false;
+
+  for (let attempt = 0; attempt < 18; attempt++) {
+    const ok = await store.set(key, token, { nx: true, ex: 5 });
+    if (ok === 'OK') {
+      acquired = true;
+      break;
+    }
+    const waitMs = 45 + Math.floor(Math.random() * 55);
+    await new Promise((r) => setTimeout(r, waitMs));
+  }
+
+  if (!acquired) {
+    throw new Error('ROOM_BUSY');
+  }
+
+  try {
+    return await fn();
+  } finally {
+    try {
+      const current = await store.get<string>(key);
+      if (current === token) {
+        await store.del(key);
+      }
+    } catch {
+      // Lock auto-expires after 5s
+    }
+  }
+}
 
 interface InternalQuestion {
   cellKey: string;
@@ -77,6 +112,7 @@ interface StoredRoom {
   turnOrder: string[];
   turnIndex: number;
   activeQuestion: StoredActiveQuestion | null;
+  usedQuestionIds?: string[];
   roundNumber: number;
   lastEventBanner: { text: string; tone: 'success' | 'error' | 'info'; id: string } | null;
 }
@@ -648,9 +684,11 @@ export const gameManager = {
   },
 
   async joinRoom(code: string, user: PublicUser): Promise<{ room?: RoomSnapshot; error?: string; status?: number }> {
-    const store = getStore();
-    const room = await loadRoom(code);
-    if (!room) return { error: `Raum „${code}“ existiert nicht.`, status: 404 };
+    try {
+      return await withRoomLock(code, async () => {
+        const store = getStore();
+        const room = await loadRoom(code);
+        if (!room) return { error: `Raum „${code}“ existiert nicht.`, status: 404 };
 
     if ((room.bannedUsers ?? []).some((b) => b.userId === user.id)) {
       return { error: 'Du wurdest vom Host aus diesem Raum gesperrt.', status: 403 };
@@ -707,46 +745,59 @@ export const gameManager = {
     await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
 
     const allCats = await db.listCategories();
-    return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
+        return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'ROOM_BUSY') {
+        return { error: 'Der Raum verarbeitet gerade eine andere Aktion. Bitte kurz erneut versuchen.', status: 409 };
+      }
+      throw err;
+    }
   },
 
   async leaveRoom(code: string, user: PublicUser): Promise<{ ok: true }> {
     const store = getStore();
     await store.del(userRoomKey(user.id));
 
-    const room = await loadRoom(code);
-    if (!room) return { ok: true };
+    try {
+      await withRoomLock(code, async () => {
+        const room = await loadRoom(code);
+        if (!room) return;
 
     const idx = room.members.findIndex((m) => m.userId === user.id);
-    if (idx === -1) return { ok: true };
+        if (idx === -1) return;
 
-    const leaving = room.members[idx];
-    if (room.phase === 'lobby') {
-      room.members.splice(idx, 1);
-      if (room.members.length === 0) {
-        await store.del(roomKey(code));
-        return { ok: true };
-      }
-      if (leaving.isHost) {
-        room.members[0].isHost = true;
-        room.hostUserId = room.members[0].userId;
-        if (!room.settings.hostPlays) {
-          room.members[0].isPlaying = false;
-          room.members[0].team = null;
+        const leaving = room.members[idx];
+        if (room.phase === 'lobby') {
+          room.members.splice(idx, 1);
+          if (room.members.length === 0) {
+            await store.del(roomKey(code));
+            return;
+          }
+          if (leaving.isHost) {
+            room.members[0].isHost = true;
+            room.hostUserId = room.members[0].userId;
+            if (!room.settings.hostPlays) {
+              room.members[0].isPlaying = false;
+              room.members[0].team = null;
+            }
+          }
+          if (room.members.length < 3 && room.settings.mode === 'team') {
+            room.settings.mode = 'ffa';
+            room.members.forEach((m) => {
+              m.team = null;
+            });
+          }
+          emitBanner(room, `${leaving.name} hat den Raum verlassen.`, 'info');
+          await saveRoom(room);
+        } else {
+          leaving.connected = false;
+          leaving.lastSeenMs = 0;
+          await saveRoom(room);
         }
-      }
-      if (room.members.length < 3 && room.settings.mode === 'team') {
-        room.settings.mode = 'ffa';
-        room.members.forEach((m) => {
-          m.team = null;
-        });
-      }
-      emitBanner(room, `${leaving.name} hat den Raum verlassen.`, 'info');
-      await saveRoom(room);
-    } else {
-      leaving.connected = false;
-      leaving.lastSeenMs = 0;
-      await saveRoom(room);
+      });
+    } catch {
+      // Best effort on leave
     }
     return { ok: true };
   },
@@ -763,11 +814,13 @@ export const gameManager = {
       return { left: true };
     }
 
-    const room = await loadRoom(code);
-    if (!room) return { error: 'Raum wurde nicht gefunden.', status: 404 };
+    try {
+      return await withRoomLock(code, async () => {
+        const room = await loadRoom(code);
+        if (!room) return { error: 'Raum wurde nicht gefunden.', status: 404 };
 
-    const member = room.members.find((m) => m.userId === user.id);
-    if (!member) return { error: 'Du bist kein Mitglied dieses Raums.', status: 403 };
+        const member = room.members.find((m) => m.userId === user.id);
+        if (!member) return { error: 'Du bist kein Mitglied dieses Raums.', status: 403 };
 
     const nowMs = Date.now();
     advanceRoomTimers(room, nowMs);
@@ -780,6 +833,22 @@ export const gameManager = {
       case 'lobby:set_ready': {
         if (room.phase !== 'lobby' || !member.isPlaying || member.isHost) break;
         member.ready = Boolean(msg.ready);
+        break;
+      }
+
+      case 'lobby:set_team_name': {
+        if (room.phase !== 'lobby' || room.settings.mode !== 'team') break;
+        const teamId = msg.team === 'red' || msg.team === 'blue' ? msg.team : null;
+        if (!teamId) break;
+        const isHost = room.hostUserId === user.id;
+        if (!isHost && member.team !== teamId) {
+          return { error: 'Nur der Host oder Teammitglieder dürfen den Teamnamen ändern.', status: 403 };
+        }
+        const rawName = typeof msg.name === 'string' ? msg.name.trim().slice(0, 24) : '';
+        if (rawName.length < 2) {
+          return { error: 'Teamname muss mindestens 2 Zeichen lang sein.', status: 400 };
+        }
+        room.teams[teamId].name = rawName;
         break;
       }
 
@@ -958,6 +1027,8 @@ export const gameManager = {
         room.boardQuestions = {};
         room.board = [];
 
+        const usedSet = new Set(room.usedQuestionIds ?? []);
+
         for (const cat of chosenCats) {
           for (const pts of POINT_VALUES) {
             const pool = allQuestions.filter((q) => q.categoryId === cat.id && q.points === pts);
@@ -973,7 +1044,16 @@ export const gameManager = {
                 outcome: null,
               });
             } else {
-              const picked: QuestionRecord = pool[Math.floor(Math.random() * pool.length)];
+              const unusedPool = pool.filter((q) => !usedSet.has(q.id));
+              let sourcePool = unusedPool;
+              if (unusedPool.length === 0) {
+                // Slot exhausted: recycle only this slot's IDs so other slots keep repeat protection
+                pool.forEach((q) => usedSet.delete(q.id));
+                sourcePool = pool;
+              }
+              const picked: QuestionRecord =
+                sourcePool[Math.floor(Math.random() * sourcePool.length)];
+              usedSet.add(picked.id);
               room.boardQuestions[key] = {
                 cellKey: key,
                 categoryId: cat.id,
@@ -997,6 +1077,7 @@ export const gameManager = {
             }
           }
         }
+        room.usedQuestionIds = Array.from(usedSet).slice(-500);
 
         const lives = room.settings.livesPerActor;
         room.members.forEach((m) => {
@@ -1005,8 +1086,8 @@ export const gameManager = {
           m.maxLives = lives;
           m.challengeAvailable = true;
         });
-        room.teams.red = createTeamState('red', 'Team Rot', lives);
-        room.teams.blue = createTeamState('blue', 'Team Blau', lives);
+        room.teams.red = createTeamState('red', room.teams.red?.name || 'Team Rot', lives);
+        room.teams.blue = createTeamState('blue', room.teams.blue?.name || 'Team Blau', lives);
         room.turnOrder =
           room.settings.mode === 'team'
             ? ['red', 'blue']
@@ -1257,8 +1338,16 @@ export const gameManager = {
           m.maxLives = room.settings.livesPerActor;
           m.challengeAvailable = true;
         });
-        room.teams.red = createTeamState('red', 'Team Rot', room.settings.livesPerActor);
-        room.teams.blue = createTeamState('blue', 'Team Blau', room.settings.livesPerActor);
+        room.teams.red = createTeamState(
+          'red',
+          room.teams.red?.name || 'Team Rot',
+          room.settings.livesPerActor
+        );
+        room.teams.blue = createTeamState(
+          'blue',
+          room.teams.blue?.name || 'Team Blau',
+          room.settings.livesPerActor
+        );
         emitBanner(room, 'Zurück in der Lobby für eine neue Runde!', 'info');
         break;
       }
@@ -1267,28 +1356,41 @@ export const gameManager = {
         return { error: 'Unbekannte Aktion.', status: 400 };
     }
 
-    await saveRoom(room);
-    return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
+        await saveRoom(room);
+        return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'ROOM_BUSY') {
+        return { error: 'Der Raum verarbeitet gerade eine andere Aktion. Bitte kurz erneut versuchen.', status: 409 };
+      }
+      throw err;
+    }
   },
 
   async syncMemberProfile(user: PublicUser): Promise<void> {
     const store = getStore();
     const code = await store.get<string>(userRoomKey(user.id));
     if (!code) return;
-    const room = await loadRoom(code);
-    if (!room) return;
-    const member = room.members.find((m) => m.userId === user.id);
-    if (!member) return;
+    try {
+      await withRoomLock(code, async () => {
+        const room = await loadRoom(code);
+        if (!room) return;
+        const member = room.members.find((m) => m.userId === user.id);
+        if (!member) return;
 
-    member.name = user.name;
-    member.role = user.role;
-    member.avatarUrl = user.avatarUrl ?? null;
-    if (room.activeQuestion) {
-      room.activeQuestion.actorLabel = getActorLabel(room, room.activeQuestion.actorId);
-      room.activeQuestion.actorAvatarNames = getActorAvatarNames(room, room.activeQuestion.actorId);
-      room.activeQuestion.actorAvatarUrls = getActorAvatarUrls(room, room.activeQuestion.actorId);
+        member.name = user.name;
+        member.role = user.role;
+        member.avatarUrl = user.avatarUrl ?? null;
+        if (room.activeQuestion) {
+          room.activeQuestion.actorLabel = getActorLabel(room, room.activeQuestion.actorId);
+          room.activeQuestion.actorAvatarNames = getActorAvatarNames(room, room.activeQuestion.actorId);
+          room.activeQuestion.actorAvatarUrls = getActorAvatarUrls(room, room.activeQuestion.actorId);
+        }
+        await saveRoom(room);
+      });
+    } catch {
+      // Best-effort sync; next join/snapshot updates profile anyway
     }
-    await saveRoom(room);
   },
 
   async forceRemoveBannedUser(userId: string): Promise<void> {
@@ -1296,32 +1398,38 @@ export const gameManager = {
     const code = await store.get<string>(userRoomKey(userId));
     await store.del(userRoomKey(userId));
     if (!code) return;
-    const room = await loadRoom(code);
-    if (!room) return;
-    const idx = room.members.findIndex((m) => m.userId === userId);
-    if (idx === -1) return;
-    const target = room.members[idx];
-    if (room.phase === 'lobby') {
-      room.members.splice(idx, 1);
-      if (room.members.length === 0) {
-        await store.del(roomKey(code));
-        return;
-      }
-      if (target.isHost) {
-        room.members[0].isHost = true;
-        room.hostUserId = room.members[0].userId;
-      }
-      if (room.members.length < 3 && room.settings.mode === 'team') {
-        room.settings.mode = 'ffa';
-        room.members.forEach((m) => {
-          m.team = null;
-        });
-      }
-      emitBanner(room, `${target.name} wurde gesperrt und entfernt.`, 'error');
-    } else {
-      target.connected = false;
-      target.lastSeenMs = 0;
+    try {
+      await withRoomLock(code, async () => {
+        const room = await loadRoom(code);
+        if (!room) return;
+        const idx = room.members.findIndex((m) => m.userId === userId);
+        if (idx === -1) return;
+        const target = room.members[idx];
+        if (room.phase === 'lobby') {
+          room.members.splice(idx, 1);
+          if (room.members.length === 0) {
+            await store.del(roomKey(code));
+            return;
+          }
+          if (target.isHost) {
+            room.members[0].isHost = true;
+            room.hostUserId = room.members[0].userId;
+          }
+          if (room.members.length < 3 && room.settings.mode === 'team') {
+            room.settings.mode = 'ffa';
+            room.members.forEach((m) => {
+              m.team = null;
+            });
+          }
+          emitBanner(room, `${target.name} wurde gesperrt und entfernt.`, 'error');
+        } else {
+          target.connected = false;
+          target.lastSeenMs = 0;
+        }
+        await saveRoom(room);
+      });
+    } catch {
+      // User's session is already invalidated regardless of lock contention
     }
-    await saveRoom(room);
   },
 };

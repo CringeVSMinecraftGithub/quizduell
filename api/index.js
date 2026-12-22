@@ -121,6 +121,22 @@ var memoryStore = {
       obj[f] = structuredClone(v);
     }
     return obj;
+  },
+  async incr(key) {
+    const existing = memStrings.get(key);
+    if (existing && isExpired(existing)) {
+      memStrings.delete(key);
+    }
+    const curr = memStrings.get(key);
+    const next = curr && typeof curr.value === "number" ? curr.value + 1 : 1;
+    memStrings.set(key, { value: next, expiresAt: curr?.expiresAt ?? null });
+    return next;
+  },
+  async expire(key, seconds) {
+    const entry = memStrings.get(key);
+    if (!entry || isExpired(entry)) return 0;
+    entry.expiresAt = Date.now() + seconds * 1e3;
+    return 1;
   }
 };
 var cachedRedis = null;
@@ -164,7 +180,9 @@ function getStore() {
       hget: (key, field) => client.hget(key, field),
       hset: (key, map) => client.hset(key, map),
       hdel: (key, ...fields) => fields.length > 0 ? client.hdel(key, ...fields) : Promise.resolve(0),
-      hgetall: (key) => client.hgetall(key)
+      hgetall: (key) => client.hgetall(key),
+      incr: (key) => client.incr(key),
+      expire: (key, seconds) => client.expire(key, seconds)
     };
     initialized = true;
     return cachedRedis;
@@ -448,6 +466,34 @@ function generateRoomCode() {
 function normalizeAnswer(raw) {
   return raw.trim().toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[„“"'`´.,!?;:()\[\]{}\-_/\\]/g, " ").replace(/\s+/g, " ").trim().replace(/^(der|die|das|ein|eine|einer|eines|dem|den|the|a|an)\s+/i, "").trim();
 }
+function levenshteinDistance(a, b) {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const prev = new Array(b.length + 1);
+  const curr = new Array(b.length + 1);
+  for (let j = 0; j <= b.length; j++) prev[j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    curr[0] = i;
+    const chA = a.charCodeAt(i - 1);
+    for (let j = 1; j <= b.length; j++) {
+      const cost = chA === b.charCodeAt(j - 1) ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= b.length; j++) prev[j] = curr[j];
+  }
+  return prev[b.length];
+}
+function isFuzzyMatch(sub, cand) {
+  if (sub === cand) return true;
+  if (/^\d+$/.test(cand) || /^\d+$/.test(sub)) return false;
+  const maxLen = Math.max(sub.length, cand.length);
+  const minLen = Math.min(sub.length, cand.length);
+  if (cand.length <= 3 || minLen <= 2) return false;
+  const maxDist = cand.length <= 6 ? 1 : cand.length <= 11 ? 2 : Math.min(3, Math.floor(cand.length * 0.2));
+  if (maxLen - minLen > maxDist) return false;
+  return levenshteinDistance(sub, cand) <= maxDist;
+}
 function isAnswerMatch(submitted, acceptedAnswers, primaryAnswer) {
   const normSub = normalizeAnswer(submitted);
   if (!normSub) return false;
@@ -459,6 +505,13 @@ function isAnswerMatch(submitted, acceptedAnswers, primaryAnswer) {
   for (const cand of candidates) {
     const compactCand = cand.replace(/\s+/g, "");
     if (compactSub === compactCand) return true;
+  }
+  for (const cand of candidates) {
+    if (isFuzzyMatch(normSub, cand)) return true;
+    const compactCand = cand.replace(/\s+/g, "");
+    if (compactSub !== normSub || compactCand !== cand) {
+      if (isFuzzyMatch(compactSub, compactCand)) return true;
+    }
   }
   return false;
 }
@@ -1028,8 +1081,38 @@ var CHALLENGE_APPROVED_MS = 3800;
 var CHALLENGE_REJECTED_MS = 2800;
 var PRESENCE_STALE_MS = 12e3;
 var roomKey = (code) => `qd:room:${code}`;
+var roomLockKey = (code) => `qd:lock:room:${code}`;
 var userRoomKey = (userId) => `qd:user_room:${userId}`;
 var buzzLockKey = (code, cellKey, attemptCount) => `qd:buzz:${code}:${cellKey}:${attemptCount}`;
+async function withRoomLock(code, fn) {
+  const store = getStore();
+  const key = roomLockKey(code);
+  const token = generateId("lk");
+  let acquired = false;
+  for (let attempt = 0; attempt < 18; attempt++) {
+    const ok = await store.set(key, token, { nx: true, ex: 5 });
+    if (ok === "OK") {
+      acquired = true;
+      break;
+    }
+    const waitMs = 45 + Math.floor(Math.random() * 55);
+    await new Promise((r) => setTimeout(r, waitMs));
+  }
+  if (!acquired) {
+    throw new Error("ROOM_BUSY");
+  }
+  try {
+    return await fn();
+  } finally {
+    try {
+      const current = await store.get(key);
+      if (current === token) {
+        await store.del(key);
+      }
+    } catch {
+    }
+  }
+}
 function parseRoom(raw) {
   if (!raw) return null;
   if (typeof raw === "string") {
@@ -1499,94 +1582,108 @@ var gameManager = {
     return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
   },
   async joinRoom(code, user) {
-    const store = getStore();
-    const room = await loadRoom(code);
-    if (!room) return { error: `Raum \u201E${code}\u201C existiert nicht.`, status: 404 };
-    if ((room.bannedUsers ?? []).some((b) => b.userId === user.id)) {
-      return { error: "Du wurdest vom Host aus diesem Raum gesperrt.", status: 403 };
+    try {
+      return await withRoomLock(code, async () => {
+        const store = getStore();
+        const room = await loadRoom(code);
+        if (!room) return { error: `Raum \u201E${code}\u201C existiert nicht.`, status: 404 };
+        if ((room.bannedUsers ?? []).some((b) => b.userId === user.id)) {
+          return { error: "Du wurdest vom Host aus diesem Raum gesperrt.", status: 403 };
+        }
+        const nowMs = Date.now();
+        advanceRoomTimers(room, nowMs);
+        const existing = room.members.find((m) => m.userId === user.id);
+        if (existing) {
+          existing.connected = true;
+          existing.lastSeenMs = nowMs;
+          existing.name = user.name;
+          existing.role = user.role;
+          existing.avatarUrl = user.avatarUrl ?? null;
+          await saveRoom(room);
+          await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
+          const allCats2 = await db.listCategories();
+          return { room: buildSnapshotForUser(room, user.id, allCats2, nowMs) };
+        }
+        if (room.phase !== "lobby") {
+          return { error: "Dieses Spiel l\xE4uft bereits.", status: 409 };
+        }
+        if (room.members.length >= MAX_MEMBERS) {
+          return { error: "Dieser Raum ist bereits voll (maximal 8 Personen).", status: 409 };
+        }
+        const newMember = {
+          userId: user.id,
+          name: user.name,
+          username: user.username,
+          role: user.role,
+          avatarUrl: user.avatarUrl ?? null,
+          isHost: false,
+          isPlaying: true,
+          ready: false,
+          connected: true,
+          lastSeenMs: nowMs,
+          team: null,
+          colorIndex: nextColorIndex(room),
+          score: 0,
+          lives: room.settings.livesPerActor,
+          maxLives: room.settings.livesPerActor,
+          challengeAvailable: true
+        };
+        room.members.push(newMember);
+        if (room.settings.mode === "team") {
+          autoBalanceTeams(room);
+        }
+        emitBanner(room, `${user.name} ist beigetreten.`, "info");
+        await saveRoom(room);
+        await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
+        const allCats = await db.listCategories();
+        return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === "ROOM_BUSY") {
+        return { error: "Der Raum verarbeitet gerade eine andere Aktion. Bitte kurz erneut versuchen.", status: 409 };
+      }
+      throw err;
     }
-    const nowMs = Date.now();
-    advanceRoomTimers(room, nowMs);
-    const existing = room.members.find((m) => m.userId === user.id);
-    if (existing) {
-      existing.connected = true;
-      existing.lastSeenMs = nowMs;
-      existing.name = user.name;
-      existing.role = user.role;
-      existing.avatarUrl = user.avatarUrl ?? null;
-      await saveRoom(room);
-      await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
-      const allCats2 = await db.listCategories();
-      return { room: buildSnapshotForUser(room, user.id, allCats2, nowMs) };
-    }
-    if (room.phase !== "lobby") {
-      return { error: "Dieses Spiel l\xE4uft bereits.", status: 409 };
-    }
-    if (room.members.length >= MAX_MEMBERS) {
-      return { error: "Dieser Raum ist bereits voll (maximal 8 Personen).", status: 409 };
-    }
-    const newMember = {
-      userId: user.id,
-      name: user.name,
-      username: user.username,
-      role: user.role,
-      avatarUrl: user.avatarUrl ?? null,
-      isHost: false,
-      isPlaying: true,
-      ready: false,
-      connected: true,
-      lastSeenMs: nowMs,
-      team: null,
-      colorIndex: nextColorIndex(room),
-      score: 0,
-      lives: room.settings.livesPerActor,
-      maxLives: room.settings.livesPerActor,
-      challengeAvailable: true
-    };
-    room.members.push(newMember);
-    if (room.settings.mode === "team") {
-      autoBalanceTeams(room);
-    }
-    emitBanner(room, `${user.name} ist beigetreten.`, "info");
-    await saveRoom(room);
-    await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
-    const allCats = await db.listCategories();
-    return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
   },
   async leaveRoom(code, user) {
     const store = getStore();
     await store.del(userRoomKey(user.id));
-    const room = await loadRoom(code);
-    if (!room) return { ok: true };
-    const idx = room.members.findIndex((m) => m.userId === user.id);
-    if (idx === -1) return { ok: true };
-    const leaving = room.members[idx];
-    if (room.phase === "lobby") {
-      room.members.splice(idx, 1);
-      if (room.members.length === 0) {
-        await store.del(roomKey(code));
-        return { ok: true };
-      }
-      if (leaving.isHost) {
-        room.members[0].isHost = true;
-        room.hostUserId = room.members[0].userId;
-        if (!room.settings.hostPlays) {
-          room.members[0].isPlaying = false;
-          room.members[0].team = null;
+    try {
+      await withRoomLock(code, async () => {
+        const room = await loadRoom(code);
+        if (!room) return;
+        const idx = room.members.findIndex((m) => m.userId === user.id);
+        if (idx === -1) return;
+        const leaving = room.members[idx];
+        if (room.phase === "lobby") {
+          room.members.splice(idx, 1);
+          if (room.members.length === 0) {
+            await store.del(roomKey(code));
+            return;
+          }
+          if (leaving.isHost) {
+            room.members[0].isHost = true;
+            room.hostUserId = room.members[0].userId;
+            if (!room.settings.hostPlays) {
+              room.members[0].isPlaying = false;
+              room.members[0].team = null;
+            }
+          }
+          if (room.members.length < 3 && room.settings.mode === "team") {
+            room.settings.mode = "ffa";
+            room.members.forEach((m) => {
+              m.team = null;
+            });
+          }
+          emitBanner(room, `${leaving.name} hat den Raum verlassen.`, "info");
+          await saveRoom(room);
+        } else {
+          leaving.connected = false;
+          leaving.lastSeenMs = 0;
+          await saveRoom(room);
         }
-      }
-      if (room.members.length < 3 && room.settings.mode === "team") {
-        room.settings.mode = "ffa";
-        room.members.forEach((m) => {
-          m.team = null;
-        });
-      }
-      emitBanner(room, `${leaving.name} hat den Raum verlassen.`, "info");
-      await saveRoom(room);
-    } else {
-      leaving.connected = false;
-      leaving.lastSeenMs = 0;
-      await saveRoom(room);
+      });
+    } catch {
     }
     return { ok: true };
   },
@@ -1596,507 +1693,558 @@ var gameManager = {
       await this.leaveRoom(code, user);
       return { left: true };
     }
-    const room = await loadRoom(code);
-    if (!room) return { error: "Raum wurde nicht gefunden.", status: 404 };
-    const member = room.members.find((m) => m.userId === user.id);
-    if (!member) return { error: "Du bist kein Mitglied dieses Raums.", status: 403 };
-    const nowMs = Date.now();
-    advanceRoomTimers(room, nowMs);
-    member.lastSeenMs = nowMs;
-    member.connected = true;
-    const allCats = await db.listCategories();
-    switch (type) {
-      case "lobby:set_ready": {
-        if (room.phase !== "lobby" || !member.isPlaying || member.isHost) break;
-        member.ready = Boolean(msg.ready);
-        break;
-      }
-      case "lobby:kick_member": {
-        if (room.phase !== "lobby") break;
-        if (room.hostUserId !== user.id) {
-          return { error: "Nur der Host darf Spieler entfernen.", status: 403 };
-        }
-        const targetId = typeof msg.targetUserId === "string" ? msg.targetUserId : typeof msg.userId === "string" ? msg.userId : "";
-        if (!targetId || targetId === user.id) {
-          return { error: "Du kannst dich nicht selbst entfernen.", status: 400 };
-        }
-        const targetIdx = room.members.findIndex((m) => m.userId === targetId);
-        if (targetIdx === -1) {
-          return { error: "Spieler ist nicht im Raum.", status: 404 };
-        }
-        const [removed] = room.members.splice(targetIdx, 1);
-        await getStore().del(userRoomKey(removed.userId));
-        if (room.members.length < 3 && room.settings.mode === "team") {
-          room.settings.mode = "ffa";
-          room.members.forEach((m) => {
-            m.team = null;
-          });
-        }
-        emitBanner(room, `${removed.name} wurde aus dem Raum entfernt.`, "info");
-        break;
-      }
-      case "lobby:ban_member": {
-        if (room.phase !== "lobby") break;
-        if (room.hostUserId !== user.id) {
-          return { error: "Nur der Host darf Spieler aus dem Raum sperren.", status: 403 };
-        }
-        const targetId = typeof msg.targetUserId === "string" ? msg.targetUserId : typeof msg.userId === "string" ? msg.userId : "";
-        if (!targetId || targetId === user.id) {
-          return { error: "Du kannst dich nicht selbst sperren.", status: 400 };
-        }
-        const targetIdx = room.members.findIndex((m) => m.userId === targetId);
-        if (targetIdx === -1) {
-          return { error: "Spieler ist nicht im Raum.", status: 404 };
-        }
-        const [removed] = room.members.splice(targetIdx, 1);
-        room.bannedUsers = room.bannedUsers ?? [];
-        if (!room.bannedUsers.some((b) => b.userId === removed.userId)) {
-          room.bannedUsers.push({
-            userId: removed.userId,
-            name: removed.name,
-            username: removed.username,
-            bannedAt: (/* @__PURE__ */ new Date()).toISOString()
-          });
-        }
-        await getStore().del(userRoomKey(removed.userId));
-        if (room.members.length < 3 && room.settings.mode === "team") {
-          room.settings.mode = "ffa";
-          room.members.forEach((m) => {
-            m.team = null;
-          });
-        }
-        emitBanner(room, `${removed.name} wurde aus dem Raum gesperrt.`, "error");
-        break;
-      }
-      case "lobby:unban_member": {
-        if (room.hostUserId !== user.id) {
-          return { error: "Nur der Host darf Sperren aufheben.", status: 403 };
-        }
-        const targetId = typeof msg.targetUserId === "string" ? msg.targetUserId : typeof msg.userId === "string" ? msg.userId : "";
-        room.bannedUsers = (room.bannedUsers ?? []).filter((b) => b.userId !== targetId);
-        emitBanner(room, "Raumsperre wurde aufgehoben.", "info");
-        break;
-      }
-      case "lobby:set_team": {
-        if (room.phase !== "lobby" || room.settings.mode !== "team" || !member.isPlaying) break;
-        const team = msg.team === "red" || msg.team === "blue" ? msg.team : null;
-        if (!team) break;
-        const targetCount = room.members.filter(
-          (m) => m.isPlaying && m.team === team && m.userId !== member.userId
-        ).length;
-        if (targetCount >= MAX_TEAM_SIZE) {
-          return { error: `In diesem Team sind bereits maximal ${MAX_TEAM_SIZE} Spieler.`, status: 409 };
-        }
-        member.team = team;
-        member.ready = false;
-        break;
-      }
-      case "lobby:update_settings": {
-        if (room.phase !== "lobby") break;
-        if (room.hostUserId !== user.id) {
-          return { error: "Nur der Host darf Einstellungen \xE4ndern.", status: 403 };
-        }
-        if (typeof msg.hostPlays === "boolean") {
-          room.settings.hostPlays = msg.hostPlays;
-          const host = room.members.find((m) => m.userId === room.hostUserId);
-          if (host) {
-            host.isPlaying = msg.hostPlays;
-            host.ready = false;
-            if (!msg.hostPlays) host.team = null;
+    try {
+      return await withRoomLock(code, async () => {
+        const room = await loadRoom(code);
+        if (!room) return { error: "Raum wurde nicht gefunden.", status: 404 };
+        const member = room.members.find((m) => m.userId === user.id);
+        if (!member) return { error: "Du bist kein Mitglied dieses Raums.", status: 403 };
+        const nowMs = Date.now();
+        advanceRoomTimers(room, nowMs);
+        member.lastSeenMs = nowMs;
+        member.connected = true;
+        const allCats = await db.listCategories();
+        switch (type) {
+          case "lobby:set_ready": {
+            if (room.phase !== "lobby" || !member.isPlaying || member.isHost) break;
+            member.ready = Boolean(msg.ready);
+            break;
           }
-          if (room.settings.mode === "team") autoBalanceTeams(room);
-        }
-        if (msg.mode === "ffa" || msg.mode === "team") {
-          if (msg.mode === "team" && room.members.length < 3) {
-            return { error: "Team-Modus ist erst ab 3 Personen in der Lobby verf\xFCgbar.", status: 400 };
+          case "lobby:set_team_name": {
+            if (room.phase !== "lobby" || room.settings.mode !== "team") break;
+            const teamId = msg.team === "red" || msg.team === "blue" ? msg.team : null;
+            if (!teamId) break;
+            const isHost = room.hostUserId === user.id;
+            if (!isHost && member.team !== teamId) {
+              return { error: "Nur der Host oder Teammitglieder d\xFCrfen den Teamnamen \xE4ndern.", status: 403 };
+            }
+            const rawName = typeof msg.name === "string" ? msg.name.trim().slice(0, 24) : "";
+            if (rawName.length < 2) {
+              return { error: "Teamname muss mindestens 2 Zeichen lang sein.", status: 400 };
+            }
+            room.teams[teamId].name = rawName;
+            break;
           }
-          room.settings.mode = msg.mode;
-          if (msg.mode === "team") autoBalanceTeams(room);
-          else {
-            room.members.forEach((m) => {
-              m.team = null;
-            });
-          }
-        }
-        if (typeof msg.answerTimeSec === "number" && Number.isFinite(msg.answerTimeSec)) {
-          room.settings.answerTimeSec = Math.max(10, Math.min(90, Math.round(msg.answerTimeSec)));
-        }
-        if (typeof msg.livesPerActor === "number" && Number.isFinite(msg.livesPerActor)) {
-          const lives = Math.max(1, Math.min(6, Math.round(msg.livesPerActor)));
-          room.settings.livesPerActor = lives;
-          room.members.forEach((m) => {
-            m.lives = lives;
-            m.maxLives = lives;
-          });
-          room.teams.red.lives = lives;
-          room.teams.red.maxLives = lives;
-          room.teams.blue.lives = lives;
-          room.teams.blue.maxLives = lives;
-        }
-        if (Array.isArray(msg.selectedCategoryIds)) {
-          const validIds = new Set(allCats.map((c) => c.id));
-          const clean = msg.selectedCategoryIds.filter((id) => typeof id === "string" && validIds.has(id)).slice(0, 6);
-          if (clean.length > 0) {
-            room.settings.selectedCategoryIds = Array.from(new Set(clean));
-          }
-        }
-        break;
-      }
-      case "lobby:start": {
-        if (room.phase !== "lobby") break;
-        if (room.hostUserId !== user.id) {
-          return { error: "Nur der Host darf das Spiel starten.", status: 403 };
-        }
-        const { allReady, reason } = getStartReadiness(room, allCats);
-        if (!allReady) {
-          return { error: reason ?? "Noch nicht alle bereit.", status: 400 };
-        }
-        const chosenCats = room.settings.selectedCategoryIds.map((id) => allCats.find((c) => c.id === id)).filter((c) => Boolean(c)).slice(0, 6);
-        if (chosenCats.length === 0) {
-          return { error: "Keine Kategorien verf\xFCgbar.", status: 400 };
-        }
-        const allQuestions = await db.listQuestions();
-        room.boardCategories = chosenCats.map((c) => ({ id: c.id, name: c.name }));
-        room.boardQuestions = {};
-        room.board = [];
-        for (const cat of chosenCats) {
-          for (const pts of POINT_VALUES) {
-            const pool = allQuestions.filter((q) => q.categoryId === cat.id && q.points === pts);
-            const key = `${cat.id}_${pts}`;
-            if (pool.length === 0) {
-              room.board.push({
-                key,
-                categoryId: cat.id,
-                points: pts,
-                used: true,
-                solvedByActorId: null,
-                solvedByLabel: null,
-                outcome: null
-              });
-            } else {
-              const picked = pool[Math.floor(Math.random() * pool.length)];
-              room.boardQuestions[key] = {
-                cellKey: key,
-                categoryId: cat.id,
-                categoryName: cat.name,
-                points: pts,
-                prompt: picked.prompt,
-                answer: picked.answer,
-                acceptedAnswers: picked.acceptedAnswers,
-                ...picked.flagCode ? { flagCode: picked.flagCode } : {},
-                ...picked.imageUrl ? { imageUrl: picked.imageUrl } : {}
-              };
-              room.board.push({
-                key,
-                categoryId: cat.id,
-                points: pts,
-                used: false,
-                solvedByActorId: null,
-                solvedByLabel: null,
-                outcome: null
+          case "lobby:kick_member": {
+            if (room.phase !== "lobby") break;
+            if (room.hostUserId !== user.id) {
+              return { error: "Nur der Host darf Spieler entfernen.", status: 403 };
+            }
+            const targetId = typeof msg.targetUserId === "string" ? msg.targetUserId : typeof msg.userId === "string" ? msg.userId : "";
+            if (!targetId || targetId === user.id) {
+              return { error: "Du kannst dich nicht selbst entfernen.", status: 400 };
+            }
+            const targetIdx = room.members.findIndex((m) => m.userId === targetId);
+            if (targetIdx === -1) {
+              return { error: "Spieler ist nicht im Raum.", status: 404 };
+            }
+            const [removed] = room.members.splice(targetIdx, 1);
+            await getStore().del(userRoomKey(removed.userId));
+            if (room.members.length < 3 && room.settings.mode === "team") {
+              room.settings.mode = "ffa";
+              room.members.forEach((m) => {
+                m.team = null;
               });
             }
+            emitBanner(room, `${removed.name} wurde aus dem Raum entfernt.`, "info");
+            break;
           }
+          case "lobby:ban_member": {
+            if (room.phase !== "lobby") break;
+            if (room.hostUserId !== user.id) {
+              return { error: "Nur der Host darf Spieler aus dem Raum sperren.", status: 403 };
+            }
+            const targetId = typeof msg.targetUserId === "string" ? msg.targetUserId : typeof msg.userId === "string" ? msg.userId : "";
+            if (!targetId || targetId === user.id) {
+              return { error: "Du kannst dich nicht selbst sperren.", status: 400 };
+            }
+            const targetIdx = room.members.findIndex((m) => m.userId === targetId);
+            if (targetIdx === -1) {
+              return { error: "Spieler ist nicht im Raum.", status: 404 };
+            }
+            const [removed] = room.members.splice(targetIdx, 1);
+            room.bannedUsers = room.bannedUsers ?? [];
+            if (!room.bannedUsers.some((b) => b.userId === removed.userId)) {
+              room.bannedUsers.push({
+                userId: removed.userId,
+                name: removed.name,
+                username: removed.username,
+                bannedAt: (/* @__PURE__ */ new Date()).toISOString()
+              });
+            }
+            await getStore().del(userRoomKey(removed.userId));
+            if (room.members.length < 3 && room.settings.mode === "team") {
+              room.settings.mode = "ffa";
+              room.members.forEach((m) => {
+                m.team = null;
+              });
+            }
+            emitBanner(room, `${removed.name} wurde aus dem Raum gesperrt.`, "error");
+            break;
+          }
+          case "lobby:unban_member": {
+            if (room.hostUserId !== user.id) {
+              return { error: "Nur der Host darf Sperren aufheben.", status: 403 };
+            }
+            const targetId = typeof msg.targetUserId === "string" ? msg.targetUserId : typeof msg.userId === "string" ? msg.userId : "";
+            room.bannedUsers = (room.bannedUsers ?? []).filter((b) => b.userId !== targetId);
+            emitBanner(room, "Raumsperre wurde aufgehoben.", "info");
+            break;
+          }
+          case "lobby:set_team": {
+            if (room.phase !== "lobby" || room.settings.mode !== "team" || !member.isPlaying) break;
+            const team = msg.team === "red" || msg.team === "blue" ? msg.team : null;
+            if (!team) break;
+            const targetCount = room.members.filter(
+              (m) => m.isPlaying && m.team === team && m.userId !== member.userId
+            ).length;
+            if (targetCount >= MAX_TEAM_SIZE) {
+              return { error: `In diesem Team sind bereits maximal ${MAX_TEAM_SIZE} Spieler.`, status: 409 };
+            }
+            member.team = team;
+            member.ready = false;
+            break;
+          }
+          case "lobby:update_settings": {
+            if (room.phase !== "lobby") break;
+            if (room.hostUserId !== user.id) {
+              return { error: "Nur der Host darf Einstellungen \xE4ndern.", status: 403 };
+            }
+            if (typeof msg.hostPlays === "boolean") {
+              room.settings.hostPlays = msg.hostPlays;
+              const host = room.members.find((m) => m.userId === room.hostUserId);
+              if (host) {
+                host.isPlaying = msg.hostPlays;
+                host.ready = false;
+                if (!msg.hostPlays) host.team = null;
+              }
+              if (room.settings.mode === "team") autoBalanceTeams(room);
+            }
+            if (msg.mode === "ffa" || msg.mode === "team") {
+              if (msg.mode === "team" && room.members.length < 3) {
+                return { error: "Team-Modus ist erst ab 3 Personen in der Lobby verf\xFCgbar.", status: 400 };
+              }
+              room.settings.mode = msg.mode;
+              if (msg.mode === "team") autoBalanceTeams(room);
+              else {
+                room.members.forEach((m) => {
+                  m.team = null;
+                });
+              }
+            }
+            if (typeof msg.answerTimeSec === "number" && Number.isFinite(msg.answerTimeSec)) {
+              room.settings.answerTimeSec = Math.max(10, Math.min(90, Math.round(msg.answerTimeSec)));
+            }
+            if (typeof msg.livesPerActor === "number" && Number.isFinite(msg.livesPerActor)) {
+              const lives = Math.max(1, Math.min(6, Math.round(msg.livesPerActor)));
+              room.settings.livesPerActor = lives;
+              room.members.forEach((m) => {
+                m.lives = lives;
+                m.maxLives = lives;
+              });
+              room.teams.red.lives = lives;
+              room.teams.red.maxLives = lives;
+              room.teams.blue.lives = lives;
+              room.teams.blue.maxLives = lives;
+            }
+            if (Array.isArray(msg.selectedCategoryIds)) {
+              const validIds = new Set(allCats.map((c) => c.id));
+              const clean = msg.selectedCategoryIds.filter((id) => typeof id === "string" && validIds.has(id)).slice(0, 6);
+              if (clean.length > 0) {
+                room.settings.selectedCategoryIds = Array.from(new Set(clean));
+              }
+            }
+            break;
+          }
+          case "lobby:start": {
+            if (room.phase !== "lobby") break;
+            if (room.hostUserId !== user.id) {
+              return { error: "Nur der Host darf das Spiel starten.", status: 403 };
+            }
+            const { allReady, reason } = getStartReadiness(room, allCats);
+            if (!allReady) {
+              return { error: reason ?? "Noch nicht alle bereit.", status: 400 };
+            }
+            const chosenCats = room.settings.selectedCategoryIds.map((id) => allCats.find((c) => c.id === id)).filter((c) => Boolean(c)).slice(0, 6);
+            if (chosenCats.length === 0) {
+              return { error: "Keine Kategorien verf\xFCgbar.", status: 400 };
+            }
+            const allQuestions = await db.listQuestions();
+            room.boardCategories = chosenCats.map((c) => ({ id: c.id, name: c.name }));
+            room.boardQuestions = {};
+            room.board = [];
+            const usedSet = new Set(room.usedQuestionIds ?? []);
+            for (const cat of chosenCats) {
+              for (const pts of POINT_VALUES) {
+                const pool = allQuestions.filter((q) => q.categoryId === cat.id && q.points === pts);
+                const key = `${cat.id}_${pts}`;
+                if (pool.length === 0) {
+                  room.board.push({
+                    key,
+                    categoryId: cat.id,
+                    points: pts,
+                    used: true,
+                    solvedByActorId: null,
+                    solvedByLabel: null,
+                    outcome: null
+                  });
+                } else {
+                  const unusedPool = pool.filter((q) => !usedSet.has(q.id));
+                  let sourcePool = unusedPool;
+                  if (unusedPool.length === 0) {
+                    pool.forEach((q) => usedSet.delete(q.id));
+                    sourcePool = pool;
+                  }
+                  const picked = sourcePool[Math.floor(Math.random() * sourcePool.length)];
+                  usedSet.add(picked.id);
+                  room.boardQuestions[key] = {
+                    cellKey: key,
+                    categoryId: cat.id,
+                    categoryName: cat.name,
+                    points: pts,
+                    prompt: picked.prompt,
+                    answer: picked.answer,
+                    acceptedAnswers: picked.acceptedAnswers,
+                    ...picked.flagCode ? { flagCode: picked.flagCode } : {},
+                    ...picked.imageUrl ? { imageUrl: picked.imageUrl } : {}
+                  };
+                  room.board.push({
+                    key,
+                    categoryId: cat.id,
+                    points: pts,
+                    used: false,
+                    solvedByActorId: null,
+                    solvedByLabel: null,
+                    outcome: null
+                  });
+                }
+              }
+            }
+            room.usedQuestionIds = Array.from(usedSet).slice(-500);
+            const lives = room.settings.livesPerActor;
+            room.members.forEach((m) => {
+              m.score = 0;
+              m.lives = lives;
+              m.maxLives = lives;
+              m.challengeAvailable = true;
+            });
+            room.teams.red = createTeamState("red", room.teams.red?.name || "Team Rot", lives);
+            room.teams.blue = createTeamState("blue", room.teams.blue?.name || "Team Blau", lives);
+            room.turnOrder = room.settings.mode === "team" ? ["red", "blue"] : getPlayingMembers(room).map((m) => m.userId);
+            room.turnIndex = 0;
+            room.roundNumber = 1;
+            room.activeQuestion = null;
+            room.phase = "playing";
+            const firstLabel = getActorLabel(room, room.turnOrder[0]);
+            emitBanner(room, `Das Spiel startet! ${firstLabel} beginnt.`, "info");
+            break;
+          }
+          case "game:pick_cell": {
+            if (room.phase !== "playing") break;
+            if (room.activeQuestion) {
+              return { error: "Es l\xE4uft gerade schon eine Frage.", status: 409 };
+            }
+            const cellKey = typeof msg.cellKey === "string" ? msg.cellKey : "";
+            const actorId = getActorIdForMember(room, member);
+            const turnActorId = room.turnOrder[room.turnIndex % room.turnOrder.length];
+            if (!actorId || actorId !== turnActorId) {
+              return { error: "Du bist gerade nicht an der Reihe.", status: 403 };
+            }
+            const cell = room.board.find((c) => c.key === cellKey);
+            const q = room.boardQuestions[cellKey];
+            if (!cell || cell.used || !q) {
+              return { error: "Dieses Feld ist bereits gespielt.", status: 409 };
+            }
+            room.activeQuestion = {
+              sourceQuestion: q,
+              cellKey: q.cellKey,
+              categoryId: q.categoryId,
+              categoryName: q.categoryName,
+              points: q.points,
+              prompt: q.prompt,
+              ...q.flagCode ? { flagCode: q.flagCode } : {},
+              ...q.imageUrl ? { imageUrl: q.imageUrl } : {},
+              stage: "answering",
+              originalActorId: actorId,
+              actorId,
+              actorLabel: getActorLabel(room, actorId),
+              actorAvatarNames: getActorAvatarNames(room, actorId),
+              actorAvatarUrls: getActorAvatarUrls(room, actorId),
+              isSteal: false,
+              attemptedActorIds: [],
+              deadlineMs: nowMs + room.settings.answerTimeSec * 1e3,
+              lastSubmittedAnswer: null,
+              lastSubmittedByName: null,
+              lastWasTimeout: false,
+              lastWasCorrect: null,
+              lastVerdict: null,
+              revealedAnswer: null,
+              challengeReviewerUserId: null,
+              challengeReviewerName: null,
+              challengeVerdictBy: null,
+              statusMessage: null
+            };
+            break;
+          }
+          case "game:submit_answer": {
+            if (room.phase !== "playing" || !room.activeQuestion) break;
+            const aq = room.activeQuestion;
+            if (aq.stage !== "answering") break;
+            const actorId = getActorIdForMember(room, member);
+            if (!actorId || actorId !== aq.actorId) {
+              return { error: "Nur die aktive Person oder das aktive Team darf antworten.", status: 403 };
+            }
+            const rawAnswer = typeof msg.answer === "string" ? msg.answer.slice(0, 180) : "";
+            const answer = rawAnswer.trim();
+            if (!answer) {
+              return { error: "Bitte gib eine Antwort ein.", status: 400 };
+            }
+            const correct = isAnswerMatch(answer, aq.sourceQuestion.acceptedAnswers, aq.sourceQuestion.answer);
+            if (correct) {
+              adjustActorScoreAndLives(room, actorId, aq.points, 0);
+              markCellSolved(room, aq.cellKey, actorId, "correct");
+              aq.stage = "resolved";
+              aq.lastSubmittedAnswer = answer;
+              aq.lastSubmittedByName = member.name;
+              aq.lastWasCorrect = true;
+              aq.lastWasTimeout = false;
+              aq.lastVerdict = "correct";
+              aq.revealedAnswer = aq.sourceQuestion.answer;
+              aq.deadlineMs = nowMs + RESOLVED_DISPLAY_MS;
+              aq.statusMessage = `Richtig! +${aq.points} Punkte f\xFCr ${aq.actorLabel}.`;
+              emitBanner(room, `${aq.actorLabel} antwortet richtig (+${aq.points})!`, "success");
+            } else {
+              processWrongOutcome(room, aq, answer, member.name, false, nowMs);
+            }
+            break;
+          }
+          case "game:skip_wrong_review": {
+            if (!room.activeQuestion || room.activeQuestion.stage !== "wrong_review") break;
+            const aq = room.activeQuestion;
+            const actorId = getActorIdForMember(room, member);
+            if (user.id === room.hostUserId || actorId === aq.actorId) {
+              advanceAfterWrong(room, aq, nowMs);
+            }
+            break;
+          }
+          case "game:challenge": {
+            if (!room.activeQuestion || room.activeQuestion.stage !== "wrong_review") break;
+            const aq = room.activeQuestion;
+            const actorId = getActorIdForMember(room, member);
+            if (!actorId || actorId !== aq.actorId) {
+              return { error: "Nur die Person/das Team mit der falschen Antwort darf challengen.", status: 403 };
+            }
+            if (!isActorChallengeAvailable(room, actorId)) {
+              return { error: "Kein Challenge-Joker mehr verf\xFCgbar.", status: 409 };
+            }
+            const hostMember = room.members.find((m) => m.userId === room.hostUserId);
+            const hostActorId = hostMember ? getActorIdForMember(room, hostMember) : null;
+            let reviewer = hostMember && hostActorId !== actorId ? hostMember : void 0;
+            if (!reviewer) {
+              reviewer = room.members.find(
+                (m) => m.isPlaying && getActorIdForMember(room, m) !== actorId
+              );
+            }
+            if (!reviewer) reviewer = hostMember;
+            aq.stage = "challenge";
+            aq.deadlineMs = null;
+            aq.challengeReviewerUserId = reviewer?.userId ?? room.hostUserId;
+            aq.challengeReviewerName = reviewer?.name ?? "Host";
+            aq.statusMessage = `Challenge! ${aq.challengeReviewerName} pr\xFCft die Antwort manuell.`;
+            emitBanner(room, `${aq.actorLabel} zieht den Challenge-Joker!`, "info");
+            break;
+          }
+          case "game:resolve_challenge": {
+            if (!room.activeQuestion || room.activeQuestion.stage !== "challenge") break;
+            const aq = room.activeQuestion;
+            if (user.id !== aq.challengeReviewerUserId && user.id !== room.hostUserId) {
+              return { error: "Nur der pr\xFCfende Host darf diese Challenge entscheiden.", status: 403 };
+            }
+            const approved = Boolean(msg.approved);
+            const reviewerName = member.name || aq.challengeReviewerName || "Host";
+            aq.challengeVerdictBy = reviewerName;
+            if (approved) {
+              const penalty = Math.floor(aq.points / 2);
+              adjustActorScoreAndLives(room, aq.actorId, penalty + aq.points, 1);
+              setActorChallengeAvailable(room, aq.actorId, true);
+              markCellSolved(room, aq.cellKey, aq.actorId, "correct");
+              aq.stage = "resolved";
+              aq.lastWasCorrect = true;
+              aq.lastVerdict = "challenge_approved";
+              aq.revealedAnswer = aq.sourceQuestion.answer;
+              aq.deadlineMs = nowMs + CHALLENGE_APPROVED_MS;
+              aq.statusMessage = `${reviewerName} hat daf\xFCr entschieden! +${aq.points} Punkte & Joker bleibt erhalten.`;
+              emitBanner(
+                room,
+                `Host hat daf\xFCr entschieden! Challenge f\xFCr ${aq.actorLabel} angenommen (+${aq.points}).`,
+                "success"
+              );
+            } else {
+              setActorChallengeAvailable(room, aq.actorId, false);
+              aq.stage = "challenge_result";
+              aq.lastWasCorrect = false;
+              aq.lastVerdict = "challenge_rejected";
+              aq.deadlineMs = nowMs + CHALLENGE_REJECTED_MS;
+              aq.statusMessage = `${reviewerName} hat dagegen entschieden! Der Joker von ${aq.actorLabel} ist verbraucht.`;
+              emitBanner(
+                room,
+                `Host hat dagegen entschieden! Challenge von ${aq.actorLabel} abgelehnt.`,
+                "error"
+              );
+            }
+            break;
+          }
+          case "game:buzz": {
+            if (!room.activeQuestion || room.activeQuestion.stage !== "buzz_open") {
+              return { error: "Buzzer ist gerade nicht aktiv.", status: 409 };
+            }
+            const aq = room.activeQuestion;
+            const actorId = getActorIdForMember(room, member);
+            if (!actorId) {
+              return { error: "Zuschauer k\xF6nnen nicht buzzern.", status: 403 };
+            }
+            if (getActorLives(room, actorId) <= 0) {
+              return { error: "Du hast keine Leben mehr.", status: 403 };
+            }
+            if (aq.attemptedActorIds.includes(actorId)) {
+              return { error: "Ihr habt diese Frage bereits beantwortet.", status: 409 };
+            }
+            const store = getStore();
+            const lockKey = buzzLockKey(room.code, aq.cellKey, aq.attemptedActorIds.length);
+            const won = await store.set(lockKey, actorId, { nx: true, ex: 30 });
+            if (won !== "OK") {
+              return { error: "Zu langsam \u2013 jemand anderes hat schneller gebuzzert!", status: 409 };
+            }
+            aq.stage = "answering";
+            aq.actorId = actorId;
+            aq.actorLabel = getActorLabel(room, actorId);
+            aq.actorAvatarNames = getActorAvatarNames(room, actorId);
+            aq.actorAvatarUrls = getActorAvatarUrls(room, actorId);
+            aq.isSteal = true;
+            aq.lastSubmittedAnswer = null;
+            aq.lastSubmittedByName = null;
+            aq.lastWasCorrect = null;
+            aq.lastWasTimeout = false;
+            aq.lastVerdict = null;
+            aq.challengeVerdictBy = null;
+            aq.deadlineMs = nowMs + room.settings.answerTimeSec * 1e3;
+            aq.statusMessage = `${aq.actorLabel} hat gebuzzert und darf abstauben!`;
+            emitBanner(room, `${aq.actorLabel} hat gebuzzert!`, "info");
+            break;
+          }
+          case "game:skip_question": {
+            if (room.hostUserId !== user.id || !room.activeQuestion) break;
+            revealUnansweredAndClose(room, room.activeQuestion, nowMs);
+            break;
+          }
+          case "game:end_now": {
+            if (room.hostUserId !== user.id || room.phase !== "playing") break;
+            room.activeQuestion = null;
+            room.phase = "gameover";
+            emitBanner(room, "Host hat die Runde beendet.", "info");
+            break;
+          }
+          case "game:return_lobby": {
+            if (room.hostUserId !== user.id) break;
+            room.activeQuestion = null;
+            room.phase = "lobby";
+            room.board = [];
+            room.boardCategories = [];
+            room.boardQuestions = {};
+            room.roundNumber = 1;
+            room.members.forEach((m) => {
+              m.ready = false;
+              m.score = 0;
+              m.lives = room.settings.livesPerActor;
+              m.maxLives = room.settings.livesPerActor;
+              m.challengeAvailable = true;
+            });
+            room.teams.red = createTeamState(
+              "red",
+              room.teams.red?.name || "Team Rot",
+              room.settings.livesPerActor
+            );
+            room.teams.blue = createTeamState(
+              "blue",
+              room.teams.blue?.name || "Team Blau",
+              room.settings.livesPerActor
+            );
+            emitBanner(room, "Zur\xFCck in der Lobby f\xFCr eine neue Runde!", "info");
+            break;
+          }
+          default:
+            return { error: "Unbekannte Aktion.", status: 400 };
         }
-        const lives = room.settings.livesPerActor;
-        room.members.forEach((m) => {
-          m.score = 0;
-          m.lives = lives;
-          m.maxLives = lives;
-          m.challengeAvailable = true;
-        });
-        room.teams.red = createTeamState("red", "Team Rot", lives);
-        room.teams.blue = createTeamState("blue", "Team Blau", lives);
-        room.turnOrder = room.settings.mode === "team" ? ["red", "blue"] : getPlayingMembers(room).map((m) => m.userId);
-        room.turnIndex = 0;
-        room.roundNumber = 1;
-        room.activeQuestion = null;
-        room.phase = "playing";
-        const firstLabel = getActorLabel(room, room.turnOrder[0]);
-        emitBanner(room, `Das Spiel startet! ${firstLabel} beginnt.`, "info");
-        break;
+        await saveRoom(room);
+        return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === "ROOM_BUSY") {
+        return { error: "Der Raum verarbeitet gerade eine andere Aktion. Bitte kurz erneut versuchen.", status: 409 };
       }
-      case "game:pick_cell": {
-        if (room.phase !== "playing") break;
-        if (room.activeQuestion) {
-          return { error: "Es l\xE4uft gerade schon eine Frage.", status: 409 };
-        }
-        const cellKey = typeof msg.cellKey === "string" ? msg.cellKey : "";
-        const actorId = getActorIdForMember(room, member);
-        const turnActorId = room.turnOrder[room.turnIndex % room.turnOrder.length];
-        if (!actorId || actorId !== turnActorId) {
-          return { error: "Du bist gerade nicht an der Reihe.", status: 403 };
-        }
-        const cell = room.board.find((c) => c.key === cellKey);
-        const q = room.boardQuestions[cellKey];
-        if (!cell || cell.used || !q) {
-          return { error: "Dieses Feld ist bereits gespielt.", status: 409 };
-        }
-        room.activeQuestion = {
-          sourceQuestion: q,
-          cellKey: q.cellKey,
-          categoryId: q.categoryId,
-          categoryName: q.categoryName,
-          points: q.points,
-          prompt: q.prompt,
-          ...q.flagCode ? { flagCode: q.flagCode } : {},
-          ...q.imageUrl ? { imageUrl: q.imageUrl } : {},
-          stage: "answering",
-          originalActorId: actorId,
-          actorId,
-          actorLabel: getActorLabel(room, actorId),
-          actorAvatarNames: getActorAvatarNames(room, actorId),
-          actorAvatarUrls: getActorAvatarUrls(room, actorId),
-          isSteal: false,
-          attemptedActorIds: [],
-          deadlineMs: nowMs + room.settings.answerTimeSec * 1e3,
-          lastSubmittedAnswer: null,
-          lastSubmittedByName: null,
-          lastWasTimeout: false,
-          lastWasCorrect: null,
-          lastVerdict: null,
-          revealedAnswer: null,
-          challengeReviewerUserId: null,
-          challengeReviewerName: null,
-          challengeVerdictBy: null,
-          statusMessage: null
-        };
-        break;
-      }
-      case "game:submit_answer": {
-        if (room.phase !== "playing" || !room.activeQuestion) break;
-        const aq = room.activeQuestion;
-        if (aq.stage !== "answering") break;
-        const actorId = getActorIdForMember(room, member);
-        if (!actorId || actorId !== aq.actorId) {
-          return { error: "Nur die aktive Person oder das aktive Team darf antworten.", status: 403 };
-        }
-        const rawAnswer = typeof msg.answer === "string" ? msg.answer.slice(0, 180) : "";
-        const answer = rawAnswer.trim();
-        if (!answer) {
-          return { error: "Bitte gib eine Antwort ein.", status: 400 };
-        }
-        const correct = isAnswerMatch(answer, aq.sourceQuestion.acceptedAnswers, aq.sourceQuestion.answer);
-        if (correct) {
-          adjustActorScoreAndLives(room, actorId, aq.points, 0);
-          markCellSolved(room, aq.cellKey, actorId, "correct");
-          aq.stage = "resolved";
-          aq.lastSubmittedAnswer = answer;
-          aq.lastSubmittedByName = member.name;
-          aq.lastWasCorrect = true;
-          aq.lastWasTimeout = false;
-          aq.lastVerdict = "correct";
-          aq.revealedAnswer = aq.sourceQuestion.answer;
-          aq.deadlineMs = nowMs + RESOLVED_DISPLAY_MS;
-          aq.statusMessage = `Richtig! +${aq.points} Punkte f\xFCr ${aq.actorLabel}.`;
-          emitBanner(room, `${aq.actorLabel} antwortet richtig (+${aq.points})!`, "success");
-        } else {
-          processWrongOutcome(room, aq, answer, member.name, false, nowMs);
-        }
-        break;
-      }
-      case "game:skip_wrong_review": {
-        if (!room.activeQuestion || room.activeQuestion.stage !== "wrong_review") break;
-        const aq = room.activeQuestion;
-        const actorId = getActorIdForMember(room, member);
-        if (user.id === room.hostUserId || actorId === aq.actorId) {
-          advanceAfterWrong(room, aq, nowMs);
-        }
-        break;
-      }
-      case "game:challenge": {
-        if (!room.activeQuestion || room.activeQuestion.stage !== "wrong_review") break;
-        const aq = room.activeQuestion;
-        const actorId = getActorIdForMember(room, member);
-        if (!actorId || actorId !== aq.actorId) {
-          return { error: "Nur die Person/das Team mit der falschen Antwort darf challengen.", status: 403 };
-        }
-        if (!isActorChallengeAvailable(room, actorId)) {
-          return { error: "Kein Challenge-Joker mehr verf\xFCgbar.", status: 409 };
-        }
-        const hostMember = room.members.find((m) => m.userId === room.hostUserId);
-        const hostActorId = hostMember ? getActorIdForMember(room, hostMember) : null;
-        let reviewer = hostMember && hostActorId !== actorId ? hostMember : void 0;
-        if (!reviewer) {
-          reviewer = room.members.find(
-            (m) => m.isPlaying && getActorIdForMember(room, m) !== actorId
-          );
-        }
-        if (!reviewer) reviewer = hostMember;
-        aq.stage = "challenge";
-        aq.deadlineMs = null;
-        aq.challengeReviewerUserId = reviewer?.userId ?? room.hostUserId;
-        aq.challengeReviewerName = reviewer?.name ?? "Host";
-        aq.statusMessage = `Challenge! ${aq.challengeReviewerName} pr\xFCft die Antwort manuell.`;
-        emitBanner(room, `${aq.actorLabel} zieht den Challenge-Joker!`, "info");
-        break;
-      }
-      case "game:resolve_challenge": {
-        if (!room.activeQuestion || room.activeQuestion.stage !== "challenge") break;
-        const aq = room.activeQuestion;
-        if (user.id !== aq.challengeReviewerUserId && user.id !== room.hostUserId) {
-          return { error: "Nur der pr\xFCfende Host darf diese Challenge entscheiden.", status: 403 };
-        }
-        const approved = Boolean(msg.approved);
-        const reviewerName = member.name || aq.challengeReviewerName || "Host";
-        aq.challengeVerdictBy = reviewerName;
-        if (approved) {
-          const penalty = Math.floor(aq.points / 2);
-          adjustActorScoreAndLives(room, aq.actorId, penalty + aq.points, 1);
-          setActorChallengeAvailable(room, aq.actorId, true);
-          markCellSolved(room, aq.cellKey, aq.actorId, "correct");
-          aq.stage = "resolved";
-          aq.lastWasCorrect = true;
-          aq.lastVerdict = "challenge_approved";
-          aq.revealedAnswer = aq.sourceQuestion.answer;
-          aq.deadlineMs = nowMs + CHALLENGE_APPROVED_MS;
-          aq.statusMessage = `${reviewerName} hat daf\xFCr entschieden! +${aq.points} Punkte & Joker bleibt erhalten.`;
-          emitBanner(
-            room,
-            `Host hat daf\xFCr entschieden! Challenge f\xFCr ${aq.actorLabel} angenommen (+${aq.points}).`,
-            "success"
-          );
-        } else {
-          setActorChallengeAvailable(room, aq.actorId, false);
-          aq.stage = "challenge_result";
-          aq.lastWasCorrect = false;
-          aq.lastVerdict = "challenge_rejected";
-          aq.deadlineMs = nowMs + CHALLENGE_REJECTED_MS;
-          aq.statusMessage = `${reviewerName} hat dagegen entschieden! Der Joker von ${aq.actorLabel} ist verbraucht.`;
-          emitBanner(
-            room,
-            `Host hat dagegen entschieden! Challenge von ${aq.actorLabel} abgelehnt.`,
-            "error"
-          );
-        }
-        break;
-      }
-      case "game:buzz": {
-        if (!room.activeQuestion || room.activeQuestion.stage !== "buzz_open") {
-          return { error: "Buzzer ist gerade nicht aktiv.", status: 409 };
-        }
-        const aq = room.activeQuestion;
-        const actorId = getActorIdForMember(room, member);
-        if (!actorId) {
-          return { error: "Zuschauer k\xF6nnen nicht buzzern.", status: 403 };
-        }
-        if (getActorLives(room, actorId) <= 0) {
-          return { error: "Du hast keine Leben mehr.", status: 403 };
-        }
-        if (aq.attemptedActorIds.includes(actorId)) {
-          return { error: "Ihr habt diese Frage bereits beantwortet.", status: 409 };
-        }
-        const store = getStore();
-        const lockKey = buzzLockKey(room.code, aq.cellKey, aq.attemptedActorIds.length);
-        const won = await store.set(lockKey, actorId, { nx: true, ex: 30 });
-        if (won !== "OK") {
-          return { error: "Zu langsam \u2013 jemand anderes hat schneller gebuzzert!", status: 409 };
-        }
-        aq.stage = "answering";
-        aq.actorId = actorId;
-        aq.actorLabel = getActorLabel(room, actorId);
-        aq.actorAvatarNames = getActorAvatarNames(room, actorId);
-        aq.actorAvatarUrls = getActorAvatarUrls(room, actorId);
-        aq.isSteal = true;
-        aq.lastSubmittedAnswer = null;
-        aq.lastSubmittedByName = null;
-        aq.lastWasCorrect = null;
-        aq.lastWasTimeout = false;
-        aq.lastVerdict = null;
-        aq.challengeVerdictBy = null;
-        aq.deadlineMs = nowMs + room.settings.answerTimeSec * 1e3;
-        aq.statusMessage = `${aq.actorLabel} hat gebuzzert und darf abstauben!`;
-        emitBanner(room, `${aq.actorLabel} hat gebuzzert!`, "info");
-        break;
-      }
-      case "game:skip_question": {
-        if (room.hostUserId !== user.id || !room.activeQuestion) break;
-        revealUnansweredAndClose(room, room.activeQuestion, nowMs);
-        break;
-      }
-      case "game:end_now": {
-        if (room.hostUserId !== user.id || room.phase !== "playing") break;
-        room.activeQuestion = null;
-        room.phase = "gameover";
-        emitBanner(room, "Host hat die Runde beendet.", "info");
-        break;
-      }
-      case "game:return_lobby": {
-        if (room.hostUserId !== user.id) break;
-        room.activeQuestion = null;
-        room.phase = "lobby";
-        room.board = [];
-        room.boardCategories = [];
-        room.boardQuestions = {};
-        room.roundNumber = 1;
-        room.members.forEach((m) => {
-          m.ready = false;
-          m.score = 0;
-          m.lives = room.settings.livesPerActor;
-          m.maxLives = room.settings.livesPerActor;
-          m.challengeAvailable = true;
-        });
-        room.teams.red = createTeamState("red", "Team Rot", room.settings.livesPerActor);
-        room.teams.blue = createTeamState("blue", "Team Blau", room.settings.livesPerActor);
-        emitBanner(room, "Zur\xFCck in der Lobby f\xFCr eine neue Runde!", "info");
-        break;
-      }
-      default:
-        return { error: "Unbekannte Aktion.", status: 400 };
+      throw err;
     }
-    await saveRoom(room);
-    return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
   },
   async syncMemberProfile(user) {
     const store = getStore();
     const code = await store.get(userRoomKey(user.id));
     if (!code) return;
-    const room = await loadRoom(code);
-    if (!room) return;
-    const member = room.members.find((m) => m.userId === user.id);
-    if (!member) return;
-    member.name = user.name;
-    member.role = user.role;
-    member.avatarUrl = user.avatarUrl ?? null;
-    if (room.activeQuestion) {
-      room.activeQuestion.actorLabel = getActorLabel(room, room.activeQuestion.actorId);
-      room.activeQuestion.actorAvatarNames = getActorAvatarNames(room, room.activeQuestion.actorId);
-      room.activeQuestion.actorAvatarUrls = getActorAvatarUrls(room, room.activeQuestion.actorId);
+    try {
+      await withRoomLock(code, async () => {
+        const room = await loadRoom(code);
+        if (!room) return;
+        const member = room.members.find((m) => m.userId === user.id);
+        if (!member) return;
+        member.name = user.name;
+        member.role = user.role;
+        member.avatarUrl = user.avatarUrl ?? null;
+        if (room.activeQuestion) {
+          room.activeQuestion.actorLabel = getActorLabel(room, room.activeQuestion.actorId);
+          room.activeQuestion.actorAvatarNames = getActorAvatarNames(room, room.activeQuestion.actorId);
+          room.activeQuestion.actorAvatarUrls = getActorAvatarUrls(room, room.activeQuestion.actorId);
+        }
+        await saveRoom(room);
+      });
+    } catch {
     }
-    await saveRoom(room);
   },
   async forceRemoveBannedUser(userId) {
     const store = getStore();
     const code = await store.get(userRoomKey(userId));
     await store.del(userRoomKey(userId));
     if (!code) return;
-    const room = await loadRoom(code);
-    if (!room) return;
-    const idx = room.members.findIndex((m) => m.userId === userId);
-    if (idx === -1) return;
-    const target = room.members[idx];
-    if (room.phase === "lobby") {
-      room.members.splice(idx, 1);
-      if (room.members.length === 0) {
-        await store.del(roomKey(code));
-        return;
-      }
-      if (target.isHost) {
-        room.members[0].isHost = true;
-        room.hostUserId = room.members[0].userId;
-      }
-      if (room.members.length < 3 && room.settings.mode === "team") {
-        room.settings.mode = "ffa";
-        room.members.forEach((m) => {
-          m.team = null;
-        });
-      }
-      emitBanner(room, `${target.name} wurde gesperrt und entfernt.`, "error");
-    } else {
-      target.connected = false;
-      target.lastSeenMs = 0;
+    try {
+      await withRoomLock(code, async () => {
+        const room = await loadRoom(code);
+        if (!room) return;
+        const idx = room.members.findIndex((m) => m.userId === userId);
+        if (idx === -1) return;
+        const target = room.members[idx];
+        if (room.phase === "lobby") {
+          room.members.splice(idx, 1);
+          if (room.members.length === 0) {
+            await store.del(roomKey(code));
+            return;
+          }
+          if (target.isHost) {
+            room.members[0].isHost = true;
+            room.hostUserId = room.members[0].userId;
+          }
+          if (room.members.length < 3 && room.settings.mode === "team") {
+            room.settings.mode = "ffa";
+            room.members.forEach((m) => {
+              m.team = null;
+            });
+          }
+          emitBanner(room, `${target.name} wurde gesperrt und entfernt.`, "error");
+        } else {
+          target.connected = false;
+          target.lastSeenMs = 0;
+        }
+        await saveRoom(room);
+      });
+    } catch {
     }
-    await saveRoom(room);
   }
 };
 
@@ -2264,6 +2412,25 @@ function validateAvatarDataUrl(dataUrl) {
   }
   return { ok: true, mime: detectedMime, base64: buf.toString("base64") };
 }
+function getClientIp(req) {
+  const fwd = req.headers["x-forwarded-for"];
+  const raw = Array.isArray(fwd) ? fwd[0] : fwd;
+  if (raw) {
+    const first = raw.split(",")[0]?.trim();
+    if (first) return first.slice(0, 64);
+  }
+  return (req.socket?.remoteAddress ?? "unknown").slice(0, 64);
+}
+async function checkRateLimit(bucket, identifier, limit, windowSec) {
+  const safeId = identifier.toLowerCase().replace(/[^a-z0-9._:@-]/g, "_").slice(0, 80);
+  const key = `qd:rl:${bucket}:${safeId}`;
+  const store = getStore();
+  const count = await store.incr(key);
+  if (count === 1) {
+    await store.expire(key, windowSec);
+  }
+  return count <= limit;
+}
 function normalizePathname(rawUrl) {
   const parsed = new URL(rawUrl ?? "/", "http://localhost");
   const rewrittenPath = parsed.searchParams.get("__path");
@@ -2329,6 +2496,13 @@ async function handler(req, res) {
       return;
     }
     if (pathname === "/api/auth/register" && method === "POST") {
+      const ip = getClientIp(req);
+      if (!await checkRateLimit("register", ip, 8, 15 * 60)) {
+        sendJson(res, 429, {
+          error: "Zu viele Registrierungsversuche. Bitte warte einige Minuten und versuche es erneut."
+        });
+        return;
+      }
       const body = await readJsonBody(req);
       const name = sanitizeString(body.name, 40);
       const username = sanitizeString(body.username, 28);
@@ -2369,6 +2543,17 @@ async function handler(req, res) {
       const password = typeof body.password === "string" ? body.password : "";
       if (!username || !password) {
         sendJson(res, 400, { error: "Bitte Benutzername und Passwort eingeben." });
+        return;
+      }
+      const ip = getClientIp(req);
+      const [ipOk, userOk] = await Promise.all([
+        checkRateLimit("login_ip", ip, 25, 5 * 60),
+        checkRateLimit("login_user", `${ip}:${username}`, 12, 5 * 60)
+      ]);
+      if (!ipOk || !userOk) {
+        sendJson(res, 429, {
+          error: "Zu viele Anmeldeversuche. Bitte warte kurz und versuche es erneut."
+        });
         return;
       }
       const stored = await db.getUserByUsername(username);
@@ -2448,6 +2633,12 @@ async function handler(req, res) {
       return;
     }
     if (pathname === "/api/account/avatar" && method === "POST") {
+      if (!await checkRateLimit("avatar", user.id, 12, 10 * 60)) {
+        sendJson(res, 429, {
+          error: "Zu viele Bild-Uploads in kurzer Zeit. Bitte warte einige Minuten."
+        });
+        return;
+      }
       let body;
       try {
         body = await readJsonBody(req, 25e5);
@@ -2489,6 +2680,12 @@ async function handler(req, res) {
       return;
     }
     if (pathname === "/api/reports" && method === "POST") {
+      if (!await checkRateLimit("reports", user.id, 10, 10 * 60)) {
+        sendJson(res, 429, {
+          error: "Zu viele Meldungen in kurzer Zeit. Bitte warte einige Minuten."
+        });
+        return;
+      }
       const body = await readJsonBody(req);
       const reportedUserId = sanitizeString(body.reportedUserId, 64);
       const reason = typeof body.reason === "string" ? body.reason : "";

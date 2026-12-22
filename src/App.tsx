@@ -45,6 +45,22 @@ export default function App() {
   const phaseRef = useRef<string | null>(null);
   const pollInFlightRef = useRef(false);
   const ackedWarningIdsRef = useRef<Set<string>>(new Set());
+  const pendingJoinCodeRef = useRef<string | null>(null);
+
+  // Capture ?join=123456 invite link from URL on initial mount
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      const join = url.searchParams.get('join');
+      if (join && /^\d{6}$/.test(join)) {
+        pendingJoinCodeRef.current = join;
+        url.searchParams.delete('join');
+        window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+      }
+    } catch {
+      // Ignore URL parse errors
+    }
+  }, []);
 
   const showToast = useCallback((message: string, tone: ToastState['tone'] = 'error') => {
     setToast({ message, tone });
@@ -346,6 +362,14 @@ export default function App() {
     },
     [applyRoomSnapshot, showToast, forceLogoutBanned, syncWarnings]
   );
+
+  // Auto-join invited room once user is authenticated and not already inside a room
+  useEffect(() => {
+    if (!authChecked || !user || room?.code || !pendingJoinCodeRef.current) return;
+    const code = pendingJoinCodeRef.current;
+    pendingJoinCodeRef.current = null;
+    void handleEnterRoom(code);
+  }, [authChecked, user, room?.code, handleEnterRoom]);
 
   const handleLeaveRoom = useCallback(async () => {
     const code = currentRoomCodeRef.current;

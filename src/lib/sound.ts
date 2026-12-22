@@ -1,4 +1,34 @@
+const MUTE_STORAGE_KEY = 'quizduell_sound_muted';
+
 let audioCtx: AudioContext | null = null;
+let mutedState: boolean | null = null;
+
+export function isSoundMuted(): boolean {
+  if (mutedState !== null) return mutedState;
+  try {
+    mutedState = typeof window !== 'undefined' && window.localStorage.getItem(MUTE_STORAGE_KEY) === '1';
+  } catch {
+    mutedState = false;
+  }
+  return mutedState;
+}
+
+export function setSoundMuted(muted: boolean): void {
+  mutedState = muted;
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(MUTE_STORAGE_KEY, muted ? '1' : '0');
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function toggleSoundMuted(): boolean {
+  const next = !isSoundMuted();
+  setSoundMuted(next);
+  return next;
+}
 
 function getCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -29,7 +59,10 @@ function playTone(freq: number, duration: number, type: OscillatorType = 'sine',
   osc.stop(ctx.currentTime + delay + duration + 0.02);
 }
 
-export function playSound(kind: 'pick' | 'correct' | 'wrong' | 'buzz' | 'challenge' | 'win'): void {
+export type SoundKind = 'pick' | 'correct' | 'wrong' | 'buzz' | 'challenge' | 'win' | 'tick';
+
+export function playSound(kind: SoundKind): void {
+  if (isSoundMuted()) return;
   try {
     if (kind === 'pick') {
       playTone(440, 0.09, 'triangle', 0.07);
@@ -53,6 +86,8 @@ export function playSound(kind: 'pick' | 'correct' | 'wrong' | 'buzz' | 'challen
       playTone(659.25, 0.16, 'triangle', 0.09, 0.12);
       playTone(783.99, 0.18, 'triangle', 0.09, 0.24);
       playTone(1046.5, 0.38, 'triangle', 0.1, 0.38);
+    } else if (kind === 'tick') {
+      playTone(880, 0.045, 'sine', 0.055, 0);
     }
   } catch {
     // Ignore audio errors

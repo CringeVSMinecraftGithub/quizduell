@@ -61,6 +61,41 @@ export function normalizeAnswer(raw: string): string {
     .trim();
 }
 
+function levenshteinDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+
+  const prev = new Array<number>(b.length + 1);
+  const curr = new Array<number>(b.length + 1);
+  for (let j = 0; j <= b.length; j++) prev[j] = j;
+
+  for (let i = 1; i <= a.length; i++) {
+    curr[0] = i;
+    const chA = a.charCodeAt(i - 1);
+    for (let j = 1; j <= b.length; j++) {
+      const cost = chA === b.charCodeAt(j - 1) ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= b.length; j++) prev[j] = curr[j];
+  }
+  return prev[b.length];
+}
+
+function isFuzzyMatch(sub: string, cand: string): boolean {
+  if (sub === cand) return true;
+  // Never tolerate typos on purely numeric answers (e.g. years like 1945 vs 1946) or very short terms
+  if (/^\d+$/.test(cand) || /^\d+$/.test(sub)) return false;
+  const maxLen = Math.max(sub.length, cand.length);
+  const minLen = Math.min(sub.length, cand.length);
+  if (cand.length <= 3 || minLen <= 2) return false;
+
+  const maxDist = cand.length <= 6 ? 1 : cand.length <= 11 ? 2 : Math.min(3, Math.floor(cand.length * 0.2));
+  if (maxLen - minLen > maxDist) return false;
+
+  return levenshteinDistance(sub, cand) <= maxDist;
+}
+
 export function isAnswerMatch(submitted: string, acceptedAnswers: string[], primaryAnswer: string): boolean {
   const normSub = normalizeAnswer(submitted);
   if (!normSub) return false;
@@ -74,6 +109,13 @@ export function isAnswerMatch(submitted: string, acceptedAnswers: string[], prim
   for (const cand of candidates) {
     const compactCand = cand.replace(/\s+/g, '');
     if (compactSub === compactCand) return true;
+  }
+  for (const cand of candidates) {
+    if (isFuzzyMatch(normSub, cand)) return true;
+    const compactCand = cand.replace(/\s+/g, '');
+    if (compactSub !== normSub || compactCand !== cand) {
+      if (isFuzzyMatch(compactSub, compactCand)) return true;
+    }
   }
   return false;
 }

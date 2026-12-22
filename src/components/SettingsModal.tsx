@@ -36,6 +36,7 @@ import {
   ROLE_LABELS,
 } from '../lib/roles';
 import { PlayerAvatar, RoleBadgeIcon, RolePill } from '../lib/avatars';
+import { ConfirmModal } from './ConfirmModal';
 
 interface SettingsModalProps {
   user: PublicUser;
@@ -145,6 +146,22 @@ export function SettingsModal({
   const [sanctionUserId, setSanctionUserId] = useState<string | null>(null);
   const [sanctionReason, setSanctionReason] = useState('');
   const [sanctionHours, setSanctionHours] = useState<number>(24);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !pendingConfirm) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, pendingConfirm]);
 
   const loadAdminOverview = useCallback(async () => {
     if (!canModerate) return;
@@ -879,7 +896,18 @@ export function SettingsModal({
                                       <button
                                         type="button"
                                         disabled={isBusy}
-                                        onClick={() => void handleResolveReport(r.id, 'perm_ban')}
+                                        onClick={() =>
+                                          setPendingConfirm({
+                                            title: `${r.reportedName} permanent sperren?`,
+                                            description:
+                                              'Der Account wird dauerhaft gesperrt, sofort abgemeldet und aus aktiven Lobbys entfernt.',
+                                            confirmLabel: 'Ja, permanent sperren',
+                                            onConfirm: () => {
+                                              setPendingConfirm(null);
+                                              void handleResolveReport(r.id, 'perm_ban');
+                                            },
+                                          })
+                                        }
                                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-800 hover:bg-red-700 border border-red-300 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                                       >
                                         <Ban className="w-3.5 h-3.5" />
@@ -1029,7 +1057,17 @@ export function SettingsModal({
                             {canManageThis && (
                               <button
                                 type="button"
-                                onClick={() => void handleDeleteUser(u.id)}
+                                onClick={() =>
+                                  setPendingConfirm({
+                                    title: `Account „${u.name}“ löschen?`,
+                                    description: `Der Account @${u.username} wird unwiderruflich entfernt. Dieser Schritt kann nicht rückgängig gemacht werden.`,
+                                    confirmLabel: 'Ja, Account löschen',
+                                    onConfirm: () => {
+                                      setPendingConfirm(null);
+                                      void handleDeleteUser(u.id);
+                                    },
+                                  })
+                                }
                                 className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-950/60 cursor-pointer"
                                 title="Löschen"
                               >
@@ -1079,7 +1117,18 @@ export function SettingsModal({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => void handleSanctionUser(u, 'perm')}
+                                onClick={() =>
+                                  setPendingConfirm({
+                                    title: `${u.name} permanent sperren?`,
+                                    description:
+                                      'Der Account wird dauerhaft gesperrt, sofort abgemeldet und aus aktiven Lobbys entfernt.',
+                                    confirmLabel: 'Ja, permanent sperren',
+                                    onConfirm: () => {
+                                      setPendingConfirm(null);
+                                      void handleSanctionUser(u, 'perm');
+                                    },
+                                  })
+                                }
                                 className="px-3 py-1.5 rounded-lg bg-red-700 border border-red-300 text-white text-xs font-bold cursor-pointer"
                               >
                                 Perm. sperren
@@ -1173,7 +1222,17 @@ export function SettingsModal({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => void handleDeleteCategory(cat.id)}
+                                  onClick={() =>
+                                    setPendingConfirm({
+                                      title: `Kategorie „${cat.name}“ löschen?`,
+                                      description: `Die Kategorie und alle ${count} zugehörigen Fragen werden dauerhaft gelöscht.`,
+                                      confirmLabel: 'Ja, Kategorie löschen',
+                                      onConfirm: () => {
+                                        setPendingConfirm(null);
+                                        void handleDeleteCategory(cat.id);
+                                      },
+                                    })
+                                  }
                                   className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-950/60 cursor-pointer"
                                   title="Löschen"
                                 >
@@ -1364,6 +1423,16 @@ export function SettingsModal({
           )}
         </div>
       </div>
+
+      {pendingConfirm && (
+        <ConfirmModal
+          title={pendingConfirm.title}
+          description={pendingConfirm.description}
+          confirmLabel={pendingConfirm.confirmLabel}
+          onConfirm={pendingConfirm.onConfirm}
+          onCancel={() => setPendingConfirm(null)}
+        />
+      )}
     </div>
   );
 }

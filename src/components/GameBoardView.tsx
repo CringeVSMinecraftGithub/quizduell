@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Crown, Heart, LogOut, Shield, User, Users, Zap } from 'lucide-react';
 import { POINT_VALUES, type PublicUser, type RoomMember, type RoomSnapshot, type TeamId } from '../types';
 import { PlayerAvatar, RoleBadgeIcon } from '../lib/avatars';
+import { playSound } from '../lib/sound';
 import { QuizDuellLogo } from './QuizDuellLogo';
 import { QuestionModal } from './QuestionModal';
 import { PlayerActionModal } from './PlayerActionModal';
+import { ConfirmModal } from './ConfirmModal';
+import { SoundToggleButton } from './SoundToggleButton';
 
 interface GameBoardViewProps {
   user: PublicUser;
@@ -27,8 +30,10 @@ const CARD_PALETTES = [
 
 export function GameBoardView({ user, room, send, onLeave, onToast }: GameBoardViewProps) {
   const clockOffsetRef = useRef<number>(room.serverTimeMs - Date.now());
+  const lastTickSecRef = useRef<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => room.serverTimeMs);
   const [selectedMember, setSelectedMember] = useState<RoomMember | null>(null);
+  const [confirmEndOpen, setConfirmEndOpen] = useState(false);
 
   // Keep client-server clock offset synced on every incoming snapshot
   useEffect(() => {
@@ -65,6 +70,40 @@ export function GameBoardView({ user, room, send, onLeave, onToast }: GameBoardV
       room.activeQuestion &&
       !room.activeQuestion.attemptedActorIds.includes(myActorId)
   );
+
+  // Spacebar shortcut to buzz when buzzer is open (never hijacks typing in inputs)
+  useEffect(() => {
+    if (!canBuzzNow) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      e.preventDefault();
+      send({ type: 'game:buzz' });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canBuzzNow, send]);
+
+  // Subtle countdown tick cue during the last 5 seconds of answering or buzz window
+  useEffect(() => {
+    const aq = room.activeQuestion;
+    if (!aq || !aq.deadlineMs || (aq.stage !== 'answering' && aq.stage !== 'buzz_open')) {
+      lastTickSecRef.current = null;
+      return;
+    }
+    const sec = Math.ceil((aq.deadlineMs - nowMs) / 1000);
+    if (sec >= 1 && sec <= 5) {
+      const tickKey = `${aq.cellKey}:${aq.stage}:${aq.actorId}:${sec}`;
+      if (lastTickSecRef.current !== tickKey) {
+        lastTickSecRef.current = tickKey;
+        playSound('tick');
+      }
+    }
+  }, [room.activeQuestion, nowMs]);
 
   const playingMembers = room.members.filter((m) => m.isPlaying);
   const cellMap = new Map(room.board.map((c) => [c.key, c]));
@@ -106,7 +145,7 @@ export function GameBoardView({ user, room, send, onLeave, onToast }: GameBoardV
               <>
                 <button
                   type="button"
-                  onClick={() => send({ type: 'game:end_now' })}
+                  onClick={() => setConfirmEndOpen(true)}
                   className="text-rose-300 hover:text-rose-200 underline cursor-pointer"
                 >
                   Beenden
@@ -128,6 +167,7 @@ export function GameBoardView({ user, room, send, onLeave, onToast }: GameBoardV
               <LogOut className="w-3 h-3" />
               Raus
             </button>
+            <SoundToggleButton className="min-h-[28px] min-w-[28px] p-1" />
           </div>
         </div>
 
@@ -448,6 +488,20 @@ export function GameBoardView({ user, room, send, onLeave, onToast }: GameBoardV
           isLobby={false}
           onClose={() => setSelectedMember(null)}
           onReported={(msg) => onToast?.(msg, 'success')}
+        />
+      )}
+
+      {/* Confirm ending round */}
+      {confirmEndOpen && (
+        <ConfirmModal
+          title="Runde wirklich beenden?"
+          description="Das laufende Spiel wird sofort für alle Teilnehmenden beendet und der aktuelle Punktestand als Endstand gewertet."
+          confirmLabel="Ja, Runde beenden"
+          onConfirm={() => {
+            setConfirmEndOpen(false);
+            send({ type: 'game:end_now' });
+          }}
+          onCancel={() => setConfirmEndOpen(false)}
         />
       )}
     </div>

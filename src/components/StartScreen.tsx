@@ -5,6 +5,7 @@ import { apiFetch } from '../lib/api';
 import { canViewModeration } from '../lib/roles';
 import { PlayerAvatar, RoleBadgeIcon } from '../lib/avatars';
 import { QuizDuellLogo } from './QuizDuellLogo';
+import { SoundToggleButton } from './SoundToggleButton';
 
 interface StartScreenProps {
   user: PublicUser;
@@ -65,6 +66,7 @@ export function StartScreen({
           <QuizDuellLogo size="sm" />
         </div>
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <SoundToggleButton />
           <button
             type="button"
             onClick={onOpenSettings}

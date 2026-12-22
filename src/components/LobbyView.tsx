@@ -6,7 +6,9 @@ import {
   Crown,
   Eye,
   Heart,
+  Link2,
   LogOut,
+  Pencil,
   Play,
   ShieldCheck,
   Timer,
@@ -18,6 +20,7 @@ import { apiFetch } from '../lib/api';
 import { PlayerAvatar, RoleBadgeIcon } from '../lib/avatars';
 import { QuizDuellLogo } from './QuizDuellLogo';
 import { PlayerActionModal } from './PlayerActionModal';
+import { SoundToggleButton } from './SoundToggleButton';
 
 interface CategoryOption {
   id: string;
@@ -37,6 +40,9 @@ export function LobbyView({ user, room, send, onLeave, onToast }: LobbyViewProps
   const isHost = room.hostUserId === user.id;
   const me = room.members.find((m) => m.userId === user.id);
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [editingTeam, setEditingTeam] = useState<TeamId | null>(null);
+  const [teamNameDraft, setTeamNameDraft] = useState('');
   const [allCategories, setAllCategories] = useState<CategoryOption[]>([]);
   const [selectedMember, setSelectedMember] = useState<RoomMember | null>(null);
 
@@ -59,6 +65,33 @@ export function LobbyView({ user, room, send, onLeave, onToast }: LobbyViewProps
     } catch {
       // Clipboard fallback ignored
     }
+  }
+
+  async function copyInviteLink() {
+    try {
+      const inviteUrl = `${window.location.origin}/?join=${room.code}`;
+      await navigator.clipboard.writeText(inviteUrl);
+      setLinkCopied(true);
+      onToast?.('Einladungslink kopiert!', 'success');
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      onToast?.('Link konnte nicht kopiert werden.', 'error');
+    }
+  }
+
+  function startEditTeamName(teamId: TeamId) {
+    setEditingTeam(teamId);
+    setTeamNameDraft(teamId === 'red' ? room.teams.red.name : room.teams.blue.name);
+  }
+
+  function saveTeamName(teamId: TeamId) {
+    const clean = teamNameDraft.trim();
+    if (clean.length < 2) {
+      onToast?.('Teamname muss mindestens 2 Zeichen lang sein.', 'error');
+      return;
+    }
+    send({ type: 'lobby:set_team_name', team: teamId, name: clean });
+    setEditingTeam(null);
   }
 
   function toggleCategory(catId: string) {
@@ -108,12 +141,26 @@ export function LobbyView({ user, room, send, onLeave, onToast }: LobbyViewProps
               <Copy className="w-4 h-4 text-sky-300" />
             )}
           </button>
+          <button
+            type="button"
+            onClick={copyInviteLink}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b162c] border border-slate-700 hover:border-sky-400/70 text-xs sm:text-sm font-medium text-slate-200 hover:text-white transition-colors cursor-pointer min-h-[40px]"
+            title="Einladungslink kopieren"
+          >
+            {linkCopied ? (
+              <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+            ) : (
+              <Link2 className="w-4 h-4 text-sky-300 shrink-0" />
+            )}
+            <span className="hidden sm:inline">{linkCopied ? 'Link kopiert' : 'Link'}</span>
+          </button>
         </div>
 
-        <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <span className="text-xs sm:text-sm text-slate-300 tabular-nums whitespace-nowrap">
             {room.members.length}/8 Personen
           </span>
+          <SoundToggleButton />
           <button
             type="button"
             onClick={onLeave}
@@ -172,10 +219,50 @@ export function LobbyView({ user, room, send, onLeave, onToast }: LobbyViewProps
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-4">
-                      <h2 className={`text-lg font-bold ${isRed ? 'text-rose-300' : 'text-sky-300'}`}>
-                        {isRed ? room.teams.red.name : room.teams.blue.name}
-                      </h2>
-                      <span className="text-xs text-slate-400 tabular-nums">{list.length}/4 Spieler</span>
+                      {editingTeam === teamId ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            saveTeamName(teamId);
+                          }}
+                          className="flex items-center gap-1.5 flex-1 min-w-0"
+                        >
+                          <input
+                            type="text"
+                            autoFocus
+                            minLength={2}
+                            maxLength={24}
+                            value={teamNameDraft}
+                            onChange={(e) => setTeamNameDraft(e.target.value)}
+                            className="flex-1 min-w-0 rounded-lg bg-[#060c1a] border border-sky-400 px-2.5 py-1 text-sm font-bold text-white focus:outline-none"
+                          />
+                          <button
+                            type="submit"
+                            className="p-1.5 rounded-lg bg-emerald-600 text-white cursor-pointer shrink-0"
+                            title="Teamname speichern"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                        </form>
+                      ) : (
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <h2 className={`text-lg font-bold truncate ${isRed ? 'text-rose-300' : 'text-sky-300'}`}>
+                            {isRed ? room.teams.red.name : room.teams.blue.name}
+                          </h2>
+                          {(isHost || me?.team === teamId) && (
+                            <button
+                              type="button"
+                              onClick={() => startEditTeamName(teamId)}
+                              className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer shrink-0"
+                              title="Teamname ändern"
+                              aria-label="Teamname ändern"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      <span className="text-xs text-slate-400 tabular-nums shrink-0">{list.length}/4 Spieler</span>
                     </div>
                     <div className="space-y-2.5 min-h-[120px]">
                       {list.length === 0 ? (

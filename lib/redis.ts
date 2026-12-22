@@ -8,6 +8,8 @@ export interface KvStore {
   hset(key: string, map: Record<string, unknown>): Promise<number>;
   hdel(key: string, ...fields: string[]): Promise<number>;
   hgetall<T extends Record<string, unknown> = Record<string, unknown>>(key: string): Promise<T | null>;
+  incr(key: string): Promise<number>;
+  expire(key: string, seconds: number): Promise<number>;
 }
 
 const memStrings = new Map<string, { value: unknown; expiresAt: number | null }>();
@@ -85,6 +87,22 @@ const memoryStore: KvStore = {
     }
     return obj as T;
   },
+  async incr(key: string): Promise<number> {
+    const existing = memStrings.get(key);
+    if (existing && isExpired(existing)) {
+      memStrings.delete(key);
+    }
+    const curr = memStrings.get(key);
+    const next = curr && typeof curr.value === 'number' ? curr.value + 1 : 1;
+    memStrings.set(key, { value: next, expiresAt: curr?.expiresAt ?? null });
+    return next;
+  },
+  async expire(key: string, seconds: number): Promise<number> {
+    const entry = memStrings.get(key);
+    if (!entry || isExpired(entry)) return 0;
+    entry.expiresAt = Date.now() + seconds * 1000;
+    return 1;
+  },
 };
 
 let cachedRedis: KvStore | null = null;
@@ -137,6 +155,8 @@ export function getStore(): KvStore {
         fields.length > 0 ? client.hdel(key, ...fields) : Promise.resolve(0),
       hgetall: <T extends Record<string, unknown> = Record<string, unknown>>(key: string) =>
         client.hgetall<T>(key),
+      incr: (key: string) => client.incr(key),
+      expire: (key: string, seconds: number) => client.expire(key, seconds),
     };
     initialized = true;
     return cachedRedis;

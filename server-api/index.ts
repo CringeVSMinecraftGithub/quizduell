@@ -19,6 +19,7 @@ import {
   isValidUserRole,
 } from '../src/lib/roles';
 import { db, getActiveBanInfo, SESSION_TTL_SECONDS, type StoredAvatar } from '../lib/db';
+import { getStore } from '../lib/redis';
 import { gameManager } from '../lib/gameManager';
 import { RedisNotConfiguredError } from '../lib/redis';
 import {
@@ -262,6 +263,32 @@ function validateAvatarDataUrl(
   return { ok: true, mime: detectedMime, base64: buf.toString('base64') };
 }
 
+function getClientIp(req: IncomingMessage): string {
+  const fwd = req.headers['x-forwarded-for'];
+  const raw = Array.isArray(fwd) ? fwd[0] : fwd;
+  if (raw) {
+    const first = raw.split(',')[0]?.trim();
+    if (first) return first.slice(0, 64);
+  }
+  return (req.socket?.remoteAddress ?? 'unknown').slice(0, 64);
+}
+
+async function checkRateLimit(
+  bucket: string,
+  identifier: string,
+  limit: number,
+  windowSec: number
+): Promise<boolean> {
+  const safeId = identifier.toLowerCase().replace(/[^a-z0-9._:@-]/g, '_').slice(0, 80);
+  const key = `qd:rl:${bucket}:${safeId}`;
+  const store = getStore();
+  const count = await store.incr(key);
+  if (count === 1) {
+    await store.expire(key, windowSec);
+  }
+  return count <= limit;
+}
+
 function normalizePathname(rawUrl: string | undefined): string {
   const parsed = new URL(rawUrl ?? '/', 'http://localhost');
   const rewrittenPath = parsed.searchParams.get('__path');
@@ -334,6 +361,13 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
     }
 
     if (pathname === '/api/auth/register' && method === 'POST') {
+      const ip = getClientIp(req);
+      if (!(await checkRateLimit('register', ip, 8, 15 * 60))) {
+        sendJson(res, 429, {
+          error: 'Zu viele Registrierungsversuche. Bitte warte einige Minuten und versuche es erneut.',
+        });
+        return;
+      }
       const body = await readJsonBody(req);
       const name = sanitizeString(body.name, 40);
       const username = sanitizeString(body.username, 28);
@@ -378,6 +412,18 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
 
       if (!username || !password) {
         sendJson(res, 400, { error: 'Bitte Benutzername und Passwort eingeben.' });
+        return;
+      }
+
+      const ip = getClientIp(req);
+      const [ipOk, userOk] = await Promise.all([
+        checkRateLimit('login_ip', ip, 25, 5 * 60),
+        checkRateLimit('login_user', `${ip}:${username}`, 12, 5 * 60),
+      ]);
+      if (!ipOk || !userOk) {
+        sendJson(res, 429, {
+          error: 'Zu viele Anmeldeversuche. Bitte warte kurz und versuche es erneut.',
+        });
         return;
       }
 
@@ -468,6 +514,12 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
     }
 
     if (pathname === '/api/account/avatar' && method === 'POST') {
+      if (!(await checkRateLimit('avatar', user.id, 12, 10 * 60))) {
+        sendJson(res, 429, {
+          error: 'Zu viele Bild-Uploads in kurzer Zeit. Bitte warte einige Minuten.',
+        });
+        return;
+      }
       let body: Record<string, unknown>;
       try {
         body = await readJsonBody(req, 2_500_000);
@@ -513,6 +565,12 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
 
     // --- Player Reports (authenticated players) ---
     if (pathname === '/api/reports' && method === 'POST') {
+      if (!(await checkRateLimit('reports', user.id, 10, 10 * 60))) {
+        sendJson(res, 429, {
+          error: 'Zu viele Meldungen in kurzer Zeit. Bitte warte einige Minuten.',
+        });
+        return;
+      }
       const body = await readJsonBody(req);
       const reportedUserId = sanitizeString(body.reportedUserId, 64);
       const reason = typeof body.reason === 'string' ? body.reason : '';
