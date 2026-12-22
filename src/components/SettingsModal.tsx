@@ -1,9 +1,15 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  AlertTriangle,
+  Ban,
+  CheckCircle2,
+  Flag,
   FolderPlus,
+  ImagePlus,
   Pencil,
   Plus,
   Shield,
+  ShieldCheck,
   Trash2,
   User,
   Users,
@@ -11,37 +17,109 @@ import {
 } from 'lucide-react';
 import {
   POINT_VALUES,
-  type AvatarIconId,
   type CategoryRecord,
   type PointValue,
   type PublicUser,
   type QuestionRecord,
+  type ReportDecision,
+  type ReportRecord,
+  type UserRole,
 } from '../types';
 import { apiFetch } from '../lib/api';
-import { AVATAR_OPTIONS, PlayerAvatar } from '../lib/avatars';
+import {
+  canAssignRoles,
+  canManageAccounts,
+  canManageContent,
+  canModerateTarget,
+  canViewModeration,
+  getAssignableRoles,
+  ROLE_LABELS,
+} from '../lib/roles';
+import { PlayerAvatar, RoleBadgeIcon, RolePill } from '../lib/avatars';
 
 interface SettingsModalProps {
   user: PublicUser;
+  openReportCount?: number;
+  onOpenReportCountChange?: (count: number) => void;
   onClose: () => void;
   onUserUpdated: (user: PublicUser) => void;
 }
 
-export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalProps) {
+const MAX_AVATAR_BYTES = 1_500_000;
+const ALLOWED_AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+
+const BAN_DURATIONS = [
+  { hours: 1, label: '1 Std.' },
+  { hours: 24, label: '24 Std.' },
+  { hours: 72, label: '3 Tage' },
+  { hours: 168, label: '7 Tage' },
+  { hours: 720, label: '30 Tage' },
+];
+
+const REPORT_STATUS_META: Record<ReportRecord['status'], { label: string; cls: string }> = {
+  open: { label: 'Offen', cls: 'bg-amber-950/80 border-amber-400/70 text-amber-200' },
+  dismissed: { label: 'In Ordnung', cls: 'bg-slate-900 border-slate-600 text-slate-300' },
+  warned: { label: 'Verwarnt', cls: 'bg-orange-950/80 border-orange-400/70 text-orange-200' },
+  temp_ban: { label: 'Temp. Sperre', cls: 'bg-rose-950/80 border-rose-400/70 text-rose-200' },
+  perm_ban: { label: 'Perm. Sperre', cls: 'bg-red-950 border-red-400 text-red-100' },
+};
+
+function isUserCurrentlyBanned(u: PublicUser): boolean {
+  if (u.permanentlyBanned) return true;
+  if (!u.bannedUntil) return false;
+  return new Date(u.bannedUntil).getTime() > Date.now();
+}
+
+function formatDateTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString('de-DE', {
+      day: '2-digit',
+      month: '2-digit',
+      year: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return iso;
+  }
+}
+
+export function SettingsModal({
+  user,
+  openReportCount = 0,
+  onOpenReportCountChange,
+  onClose,
+  onUserUpdated,
+}: SettingsModalProps) {
+  const canModerate = canViewModeration(user.role);
+  const canAccounts = canManageAccounts(user.role);
+  const canContent = canManageContent(user.role);
+  const canRoles = canAssignRoles(user.role);
+  const assignableRoles = getAssignableRoles(user.role);
+
   const [tab, setTab] = useState<'profile' | 'admin'>('profile');
-  const [adminSub, setAdminSub] = useState<'accounts' | 'categories' | 'questions'>('questions');
+  const [adminSub, setAdminSub] = useState<'reports' | 'questions' | 'categories' | 'accounts'>(
+    !canContent || openReportCount > 0 ? 'reports' : 'questions'
+  );
 
   // Profile form state
   const [profileName, setProfileName] = useState(user.name);
-  const [profileIcon, setProfileIcon] = useState<AvatarIconId>(user.avatarIcon ?? 'user');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [profileMsg, setProfileMsg] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Admin data
+  // Moderation & Admin data
   const [users, setUsers] = useState<PublicUser[]>([]);
   const [categories, setCategories] = useState<CategoryRecord[]>([]);
   const [questions, setQuestions] = useState<QuestionRecord[]>([]);
+  const [reports, setReports] = useState<ReportRecord[]>([]);
+  const [reportFilter, setReportFilter] = useState<'open' | 'all'>('open');
+  const [reportNotes, setReportNotes] = useState<Record<string, string>>({});
+  const [reportDurations, setReportDurations] = useState<Record<string, number>>({});
+  const [resolvingReportId, setResolvingReportId] = useState<string | null>(null);
   const [adminError, setAdminError] = useState<string | null>(null);
   const [adminNotice, setAdminNotice] = useState<string | null>(null);
 
@@ -58,18 +136,25 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
   const [qPrompt, setQPrompt] = useState('');
   const [qAnswer, setQAnswer] = useState('');
   const [qAccepted, setQAccepted] = useState('');
+  const [qFlagCode, setQFlagCode] = useState('');
+  const [qImageUrl, setQImageUrl] = useState('');
 
-  // Account password reset
+  // Account management actions
   const [resetUserId, setResetUserId] = useState<string | null>(null);
   const [resetPasswordVal, setResetPasswordVal] = useState('');
+  const [sanctionUserId, setSanctionUserId] = useState<string | null>(null);
+  const [sanctionReason, setSanctionReason] = useState('');
+  const [sanctionHours, setSanctionHours] = useState<number>(24);
 
   const loadAdminOverview = useCallback(async () => {
-    if (!user.isAdmin) return;
+    if (!canModerate) return;
     setAdminError(null);
     const res = await apiFetch<{
       users: PublicUser[];
       categories: CategoryRecord[];
       questions: QuestionRecord[];
+      reports: ReportRecord[];
+      openReportCount: number;
     }>('/api/admin/overview');
     if (!res.ok) {
       setAdminError(res.error);
@@ -78,14 +163,79 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
     setUsers(res.data.users);
     setCategories(res.data.categories);
     setQuestions(res.data.questions);
+    setReports(res.data.reports);
+    onOpenReportCountChange?.(res.data.openReportCount);
     setQCatId((prev) => prev || res.data.categories[0]?.id || '');
-  }, [user.isAdmin]);
+  }, [canModerate, onOpenReportCountChange]);
 
   useEffect(() => {
-    if (tab === 'admin' && user.isAdmin) {
+    if (tab === 'admin' && canModerate) {
       void loadAdminOverview();
     }
-  }, [tab, user.isAdmin, loadAdminOverview]);
+  }, [tab, canModerate, loadAdminOverview]);
+
+  async function handleAvatarSelected(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setProfileMsg(null);
+    if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
+      setProfileMsg({
+        text: 'Bitte wähle ein PNG-, JPG-, WebP- oder GIF-Bild aus.',
+        tone: 'err',
+      });
+      return;
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      setProfileMsg({
+        text: 'Die Datei ist zu groß (maximal 1,5 MB).',
+        tone: 'err',
+      });
+      return;
+    }
+
+    setUploadingAvatar(true);
+    const dataUrl = await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    });
+
+    if (!dataUrl) {
+      setUploadingAvatar(false);
+      setProfileMsg({ text: 'Datei konnte nicht gelesen werden.', tone: 'err' });
+      return;
+    }
+
+    const res = await apiFetch<{ user: PublicUser }>('/api/account/avatar', {
+      method: 'POST',
+      body: JSON.stringify({ dataUrl }),
+    });
+    setUploadingAvatar(false);
+    if (!res.ok) {
+      setProfileMsg({ text: res.error, tone: 'err' });
+      return;
+    }
+    onUserUpdated(res.data.user);
+    setProfileMsg({ text: 'Profilbild gespeichert.', tone: 'ok' });
+  }
+
+  async function handleRemoveAvatar() {
+    setProfileMsg(null);
+    setUploadingAvatar(true);
+    const res = await apiFetch<{ user: PublicUser }>('/api/account/avatar', {
+      method: 'DELETE',
+    });
+    setUploadingAvatar(false);
+    if (!res.ok) {
+      setProfileMsg({ text: res.error, tone: 'err' });
+      return;
+    }
+    onUserUpdated(res.data.user);
+    setProfileMsg({ text: 'Profilbild entfernt.', tone: 'ok' });
+  }
 
   async function handleSaveProfile(e: FormEvent) {
     e.preventDefault();
@@ -93,7 +243,6 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
     setSavingProfile(true);
     const payload: Record<string, string> = {
       name: profileName,
-      avatarIcon: profileIcon,
     };
     if (newPassword) {
       payload.currentPassword = currentPassword;
@@ -112,6 +261,37 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
     setCurrentPassword('');
     setNewPassword('');
     setProfileMsg({ text: 'Einstellungen gespeichert.', tone: 'ok' });
+  }
+
+  async function handleResolveReport(reportId: string, decision: ReportDecision) {
+    setAdminError(null);
+    setAdminNotice(null);
+    setResolvingReportId(reportId);
+    const res = await apiFetch<{ report: ReportRecord; openReportCount: number }>(
+      `/api/admin/reports/${reportId}/resolve`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          decision,
+          note: (reportNotes[reportId] ?? '').trim(),
+          durationHours: reportDurations[reportId] ?? 24,
+        }),
+      }
+    );
+    setResolvingReportId(null);
+    if (!res.ok) {
+      setAdminError(res.error);
+      return;
+    }
+    onOpenReportCountChange?.(res.data.openReportCount);
+    const labelMap: Record<ReportDecision, string> = {
+      dismiss: 'Meldung als „In Ordnung“ abgeschlossen.',
+      warn: 'Spieler wurde verwarnt.',
+      temp_ban: 'Temporäre Sperre verhängt.',
+      perm_ban: 'Permanente Sperre verhängt.',
+    };
+    setAdminNotice(labelMap[decision]);
+    await loadAdminOverview();
   }
 
   async function handleCreateCategory(e: FormEvent) {
@@ -164,6 +344,8 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
     setQPrompt(q.prompt);
     setQAnswer(q.answer);
     setQAccepted(q.acceptedAnswers.filter((a) => a !== q.answer).join(', '));
+    setQFlagCode(q.flagCode ?? '');
+    setQImageUrl(q.imageUrl ?? '');
   }
 
   function resetQuestionForm() {
@@ -172,6 +354,8 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
     setQPrompt('');
     setQAnswer('');
     setQAccepted('');
+    setQFlagCode('');
+    setQImageUrl('');
   }
 
   async function handleSaveQuestion(e: FormEvent) {
@@ -184,6 +368,8 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
       prompt: qPrompt.trim(),
       answer: qAnswer.trim(),
       acceptedAnswers: qAccepted,
+      flagCode: qFlagCode.trim().toLowerCase() || undefined,
+      imageUrl: qImageUrl.trim() || undefined,
     };
     const res = qEditId
       ? await apiFetch(`/api/admin/questions/${qEditId}`, {
@@ -213,17 +399,64 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
     await loadAdminOverview();
   }
 
-  async function handleToggleAdmin(target: PublicUser) {
+  async function handleChangeRole(target: PublicUser, role: UserRole) {
     setAdminError(null);
+    setAdminNotice(null);
     const res = await apiFetch<{ user: PublicUser }>(`/api/admin/users/${target.id}`, {
       method: 'PATCH',
-      body: JSON.stringify({ isAdmin: !target.isAdmin }),
+      body: JSON.stringify({ role }),
     });
     if (!res.ok) {
       setAdminError(res.error);
       return;
     }
-    setAdminNotice(`${target.name} aktualisiert.`);
+    setAdminNotice(`Rolle von ${target.name} auf ${ROLE_LABELS[role]} geändert.`);
+    await loadAdminOverview();
+  }
+
+  async function handleUnbanUser(target: PublicUser) {
+    setAdminError(null);
+    setAdminNotice(null);
+    const res = await apiFetch<{ user: PublicUser }>(`/api/admin/users/${target.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ unban: true }),
+    });
+    if (!res.ok) {
+      setAdminError(res.error);
+      return;
+    }
+    setAdminNotice(`Sperre von ${target.name} aufgehoben.`);
+    await loadAdminOverview();
+  }
+
+  async function handleSanctionUser(target: PublicUser, action: 'warn' | 'temp' | 'perm') {
+    setAdminError(null);
+    setAdminNotice(null);
+    const payload =
+      action === 'warn'
+        ? { warnReason: sanctionReason.trim() || 'Verwarnung durch die Administration.' }
+        : {
+            banMode: action,
+            durationHours: sanctionHours,
+            banReason: sanctionReason.trim() || 'Sperre durch die Administration.',
+          };
+    const res = await apiFetch<{ user: PublicUser }>(`/api/admin/users/${target.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      setAdminError(res.error);
+      return;
+    }
+    setSanctionUserId(null);
+    setSanctionReason('');
+    setAdminNotice(
+      action === 'warn'
+        ? `${target.name} wurde verwarnt.`
+        : action === 'temp'
+          ? `${target.name} wurde temporär gesperrt.`
+          : `${target.name} wurde dauerhaft gesperrt.`
+    );
     await loadAdminOverview();
   }
 
@@ -257,6 +490,8 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
 
   const visibleQuestions =
     filterCatId === 'all' ? questions : questions.filter((q) => q.categoryId === filterCatId);
+  const currentOpenCount = reports.length > 0 ? reports.filter((r) => r.status === 'open').length : openReportCount;
+  const visibleReports = reportFilter === 'open' ? reports.filter((r) => r.status === 'open') : reports;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/75 backdrop-blur-sm">
@@ -276,7 +511,7 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
                 <User className="w-3.5 h-3.5" />
                 Profil
               </button>
-              {user.isAdmin && (
+              {canModerate && (
                 <button
                   type="button"
                   onClick={() => setTab('admin')}
@@ -285,7 +520,12 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
                   }`}
                 >
                   <Shield className="w-3.5 h-3.5" />
-                  Admin
+                  <span>{canAccounts ? 'Admin' : 'Moderation'}</span>
+                  {currentOpenCount > 0 && (
+                    <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold tabular-nums">
+                      {currentOpenCount}
+                    </span>
+                  )}
                 </button>
               )}
             </div>
@@ -304,47 +544,60 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {tab === 'profile' && (
             <form onSubmit={handleSaveProfile} className="max-w-lg space-y-5">
-              <div className="flex items-center gap-4 p-3.5 rounded-xl bg-[#060c1a] border border-slate-800">
-                <PlayerAvatar icon={profileIcon} size="lg" />
-                <div className="min-w-0">
-                  <p className="font-bold text-white text-base truncate">{profileName || user.name}</p>
-                  <p className="text-xs sm:text-sm text-slate-400">
-                    <span className="font-mono text-slate-200">@{user.username}</span>
-                    {user.isAdmin ? ' · Admin' : ' · Spieler'}
-                  </p>
+              <div className="flex flex-wrap items-center gap-4 p-4 rounded-xl bg-[#060c1a] border border-slate-800">
+                <PlayerAvatar src={user.avatarUrl} name={profileName || user.name} size="xl" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <p className="font-bold text-white text-base sm:text-lg truncate">
+                      {profileName || user.name}
+                    </p>
+                    <RoleBadgeIcon role={user.role} size="sm" />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs sm:text-sm text-slate-300">
+                      @{user.username}
+                    </span>
+                    <RolePill role={user.role} />
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <p className="text-sm font-medium text-slate-200 mb-2">
-                  Profil-Icon wählen
+              <div className="space-y-2.5">
+                <p className="text-sm font-medium text-slate-200">
+                  Eigenes Profilbild oder GIF hochladen
                 </p>
-                <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-                  {AVATAR_OPTIONS.map((opt) => {
-                    const Icon = opt.icon;
-                    const active = profileIcon === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setProfileIcon(opt.id)}
-                        title={opt.label}
-                        aria-label={opt.label}
-                        aria-pressed={active}
-                        className={`flex flex-col items-center justify-center gap-1 p-2 rounded-xl border transition-all cursor-pointer min-h-[56px] ${
-                          active
-                            ? `${opt.bgClass} ring-2 ring-sky-300 scale-105 shadow-lg`
-                            : 'bg-[#060c1a] border-slate-800 hover:border-slate-600'
-                        }`}
-                      >
-                        <Icon className={`w-5 h-5 ${active ? opt.iconClass : 'text-slate-400'}`} />
-                        <span className="text-[10px] leading-none text-slate-300 truncate max-w-full">
-                          {opt.label}
-                        </span>
-                      </button>
-                    );
-                  })}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  className="hidden"
+                  onChange={(e) => void handleAvatarSelected(e)}
+                />
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={uploadingAvatar}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1a4380] hover:bg-[#2356a3] border border-sky-400/70 text-white text-sm font-semibold cursor-pointer disabled:opacity-60 min-h-[44px]"
+                  >
+                    <ImagePlus className="w-4 h-4" />
+                    {uploadingAvatar ? 'Lädt hoch…' : 'Bild / GIF wählen'}
+                  </button>
+                  {user.avatarUrl && (
+                    <button
+                      type="button"
+                      disabled={uploadingAvatar}
+                      onClick={() => void handleRemoveAvatar()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#060c1a] hover:bg-rose-950/60 border border-slate-700 hover:border-rose-400/60 text-rose-200 text-sm font-semibold cursor-pointer disabled:opacity-60 min-h-[44px]"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      Bild entfernen
+                    </button>
+                  )}
                 </div>
+                <p className="text-xs text-slate-400">
+                  Erlaubt: PNG, JPG, WebP oder animiertes GIF (maximal 1,5 MB).
+                </p>
               </div>
 
               <div>
@@ -397,51 +650,69 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
               <button
                 type="submit"
                 disabled={savingProfile}
-                className="px-6 py-2.5 rounded-xl point-tile text-white font-bold text-sm cursor-pointer disabled:opacity-60"
+                className="px-6 py-2.5 rounded-xl point-tile text-white font-bold text-sm cursor-pointer disabled:opacity-60 min-h-[44px]"
               >
                 {savingProfile ? 'Speichert…' : 'Änderungen speichern'}
               </button>
             </form>
           )}
 
-          {tab === 'admin' && user.isAdmin && (
+          {tab === 'admin' && canModerate && (
             <div className="space-y-5">
               {/* Sub tabs */}
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setAdminSub('questions')}
-                  className={`px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer border ${
-                    adminSub === 'questions'
-                      ? 'bg-[#1a4380] border-sky-400 text-white'
-                      : 'bg-[#060c1a] border-slate-700 text-slate-300'
-                  }`}
-                >
-                  Fragen & Antworten ({questions.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAdminSub('categories')}
-                  className={`px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer border ${
-                    adminSub === 'categories'
-                      ? 'bg-[#1a4380] border-sky-400 text-white'
-                      : 'bg-[#060c1a] border-slate-700 text-slate-300'
-                  }`}
-                >
-                  Kategorien ({categories.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAdminSub('accounts')}
+                  onClick={() => setAdminSub('reports')}
                   className={`px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer border flex items-center gap-1.5 ${
-                    adminSub === 'accounts'
-                      ? 'bg-[#1a4380] border-sky-400 text-white'
+                    adminSub === 'reports'
+                      ? 'bg-[#b31234] border-rose-400 text-white'
                       : 'bg-[#060c1a] border-slate-700 text-slate-300'
                   }`}
                 >
-                  <Users className="w-4 h-4" />
-                  Accounts ({users.length})
+                  <Flag className="w-4 h-4" />
+                  Beschwerden ({currentOpenCount})
                 </button>
+                {canContent && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setAdminSub('questions')}
+                      className={`px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer border ${
+                        adminSub === 'questions'
+                          ? 'bg-[#1a4380] border-sky-400 text-white'
+                          : 'bg-[#060c1a] border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      Fragen & Antworten ({questions.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAdminSub('categories')}
+                      className={`px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer border ${
+                        adminSub === 'categories'
+                          ? 'bg-[#1a4380] border-sky-400 text-white'
+                          : 'bg-[#060c1a] border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      Kategorien ({categories.length})
+                    </button>
+                  </>
+                )}
+                {canAccounts && (
+                  <button
+                    type="button"
+                    onClick={() => setAdminSub('accounts')}
+                    className={`px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer border flex items-center gap-1.5 ${
+                      adminSub === 'accounts'
+                        ? 'bg-[#1a4380] border-sky-400 text-white'
+                        : 'bg-[#060c1a] border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    <Users className="w-4 h-4" />
+                    Accounts ({users.length})
+                  </button>
+                )}
               </div>
 
               {adminError && (
@@ -455,85 +726,382 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
                 </div>
               )}
 
-              {/* Admin: Accounts */}
-              {adminSub === 'accounts' && (
-                <div className="divide-y divide-slate-800 border border-slate-800 rounded-xl bg-[#060c1a]">
-                  {users.map((u) => (
-                    <div key={u.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <PlayerAvatar icon={u.avatarIcon} size="sm" />
-                        <div className="min-w-0">
-                          <p className="font-semibold text-white truncate">
-                            {u.name}
-                            {u.id === user.id ? ' (Du)' : ''}
-                          </p>
-                          <p className="text-xs text-slate-400 truncate">
-                            @{u.username} · {u.isAdmin ? 'Admin' : 'Spieler'}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {resetUserId === u.id ? (
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="password"
-                              placeholder="Neues Passwort"
-                              value={resetPasswordVal}
-                              onChange={(e) => setResetPasswordVal(e.target.value)}
-                              className="w-36 rounded-lg bg-[#0b162c] border border-slate-600 px-2.5 py-1.5 text-xs text-white"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleResetUserPassword(u.id)}
-                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
-                            >
-                              OK
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setResetUserId(null);
-                                setResetPasswordVal('');
-                              }}
-                              className="px-2 py-1.5 text-xs text-slate-400 cursor-pointer"
-                            >
-                              Abbrechen
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setResetUserId(u.id)}
-                            className="px-3 py-1.5 rounded-lg bg-[#0d1b34] border border-slate-700 text-xs text-slate-200 hover:border-sky-400 cursor-pointer"
-                          >
-                            Passwort
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleToggleAdmin(u)}
-                          className="px-3 py-1.5 rounded-lg bg-[#0d1b34] border border-slate-700 text-xs text-slate-200 hover:border-amber-400 cursor-pointer"
-                        >
-                          {u.isAdmin ? 'Admin entziehen' : 'Zum Admin'}
-                        </button>
-                        {u.id !== user.id && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteUser(u.id)}
-                            className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-950/60 cursor-pointer"
-                            title="Löschen"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
+              {/* Moderation: Reports / Beschwerden */}
+              {adminSub === 'reports' && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setReportFilter('open')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                        reportFilter === 'open'
+                          ? 'bg-amber-600/80 border-amber-300 text-white'
+                          : 'bg-[#060c1a] border-slate-700 text-slate-400'
+                      }`}
+                    >
+                      Offen ({reports.filter((r) => r.status === 'open').length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReportFilter('all')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                        reportFilter === 'all'
+                          ? 'bg-[#1a4380] border-sky-400 text-white'
+                          : 'bg-[#060c1a] border-slate-700 text-slate-400'
+                      }`}
+                    >
+                      Alle ({reports.length})
+                    </button>
+                  </div>
+
+                  {visibleReports.length === 0 ? (
+                    <div className="rounded-xl bg-[#060c1a] border border-slate-800 px-5 py-10 text-center text-sm text-slate-400">
+                      {reportFilter === 'open'
+                        ? 'Aktuell gibt es keine offenen Beschwerden.'
+                        : 'Es liegen noch keine Meldungen vor.'}
                     </div>
-                  ))}
+                  ) : (
+                    <div className="space-y-3">
+                      {visibleReports.map((r) => {
+                        const statusMeta = REPORT_STATUS_META[r.status];
+                        const maySanction = canModerateTarget(
+                          user.role,
+                          r.reportedRole,
+                          r.reportedUsername
+                        );
+                        const isBusy = resolvingReportId === r.id;
+                        return (
+                          <div
+                            key={r.id}
+                            className="rounded-xl bg-[#060c1a] border border-slate-800 p-4 space-y-3"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="space-y-1 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-bold text-white text-sm sm:text-base flex items-center gap-1">
+                                    {r.reportedName}
+                                    <RoleBadgeIcon role={r.reportedRole} size="xs" />
+                                  </span>
+                                  <span className="text-xs font-mono text-slate-400">
+                                    @{r.reportedUsername}
+                                  </span>
+                                  <RolePill role={r.reportedRole} />
+                                </div>
+                                <p className="text-xs text-slate-400">
+                                  Gemeldet von{' '}
+                                  <span className="text-slate-200 font-medium">{r.reporterName}</span>{' '}
+                                  (@{r.reporterUsername})
+                                  {r.roomCode ? ` · Raum ${r.roomCode}` : ''}
+                                  {' · '}
+                                  {formatDateTime(r.createdAt)}
+                                </p>
+                              </div>
+                              <span
+                                className={`inline-flex items-center px-2.5 py-1 rounded-full border text-xs font-bold whitespace-nowrap ${statusMeta.cls}`}
+                              >
+                                {statusMeta.label}
+                              </span>
+                            </div>
+
+                            <div className="rounded-lg bg-[#0b162c] border border-slate-800 px-3.5 py-2.5 space-y-1">
+                              <p className="text-xs font-bold uppercase tracking-wide text-rose-300">
+                                Grund: {r.reason}
+                              </p>
+                              {r.details && (
+                                <p className="text-sm text-slate-200 whitespace-pre-wrap break-words">
+                                  {r.details}
+                                </p>
+                              )}
+                            </div>
+
+                            {r.status === 'open' ? (
+                              <div className="space-y-2.5 pt-1">
+                                <div className="flex flex-col sm:flex-row gap-2">
+                                  <input
+                                    type="text"
+                                    maxLength={300}
+                                    placeholder="Optionale Begründung / Notiz für den Spieler…"
+                                    value={reportNotes[r.id] ?? ''}
+                                    onChange={(e) =>
+                                      setReportNotes((prev) => ({ ...prev, [r.id]: e.target.value }))
+                                    }
+                                    className="flex-1 rounded-lg bg-[#0b162c] border border-slate-700 px-3 py-2 text-xs text-white"
+                                  />
+                                  <select
+                                    value={reportDurations[r.id] ?? 24}
+                                    onChange={(e) =>
+                                      setReportDurations((prev) => ({
+                                        ...prev,
+                                        [r.id]: Number(e.target.value),
+                                      }))
+                                    }
+                                    className="rounded-lg bg-[#0b162c] border border-slate-700 px-3 py-2 text-xs text-white"
+                                    aria-label="Dauer der temporären Sperre"
+                                  >
+                                    {BAN_DURATIONS.map((d) => (
+                                      <option key={d.hours} value={d.hours}>
+                                        Temp. Dauer: {d.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => void handleResolveReport(r.id, 'dismiss')}
+                                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                                    In Ordnung
+                                  </button>
+                                  {maySanction ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => void handleResolveReport(r.id, 'warn')}
+                                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-950/80 hover:bg-amber-900 border border-amber-400/70 text-amber-100 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                      >
+                                        <AlertTriangle className="w-3.5 h-3.5" />
+                                        Verwarnen
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => void handleResolveReport(r.id, 'temp_ban')}
+                                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-rose-950/85 hover:bg-rose-900 border border-rose-400/70 text-rose-100 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                      >
+                                        <Ban className="w-3.5 h-3.5" />
+                                        Temp. Sperre
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => void handleResolveReport(r.id, 'perm_ban')}
+                                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-800 hover:bg-red-700 border border-red-300 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                                      >
+                                        <Ban className="w-3.5 h-3.5" />
+                                        Perm. Sperre
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <span className="text-xs text-slate-400">
+                                      Deine Rolle darf diesen Account nicht sanktionieren.
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            ) : (
+                              <p className="text-xs text-slate-400">
+                                Bearbeitet von{' '}
+                                <span className="text-slate-200 font-medium">
+                                  {r.resolvedByName ?? 'Team'}
+                                </span>
+                                {r.resolvedByRole ? ` (${ROLE_LABELS[r.resolvedByRole]})` : ''}
+                                {r.resolvedAt ? ` · ${formatDateTime(r.resolvedAt)}` : ''}
+                                {r.resolutionNote ? ` · Notiz: „${r.resolutionNote}“` : ''}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Admin: Accounts */}
+              {adminSub === 'accounts' && canAccounts && (
+                <div className="divide-y divide-slate-800 border border-slate-800 rounded-xl bg-[#060c1a]">
+                  {users.map((u) => {
+                    const isSelf = u.id === user.id;
+                    const canManageThis = !isSelf && canModerateTarget(user.role, u.role, u.username);
+                    const banned = isUserCurrentlyBanned(u);
+                    return (
+                      <div key={u.id} className="p-4 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <PlayerAvatar src={u.avatarUrl} name={u.name} size="sm" />
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-white truncate">
+                                  {u.name}
+                                  {isSelf ? ' (Du)' : ''}
+                                </span>
+                                <RoleBadgeIcon role={u.role} size="xs" />
+                                <RolePill role={u.role} />
+                                {banned && (
+                                  <span className="px-2 py-0.5 rounded-full bg-rose-950 border border-rose-400/80 text-rose-200 text-[10px] font-bold">
+                                    {u.permanentlyBanned ? 'Perm. gesperrt' : 'Temp. gesperrt'}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-slate-400 truncate mt-0.5">
+                                <span className="font-mono">@{u.username}</span>
+                                {u.warnings.length > 0 && ` · ${u.warnings.length} Verwarnung(en)`}
+                                {!u.permanentlyBanned && banned && u.bannedUntil
+                                  ? ` · bis ${formatDateTime(u.bannedUntil)}`
+                                  : ''}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {canRoles && canManageThis && (
+                              <select
+                                value={u.role}
+                                onChange={(e) => void handleChangeRole(u, e.target.value as UserRole)}
+                                className="rounded-lg bg-[#0b162c] border border-slate-600 px-2.5 py-1.5 text-xs text-white cursor-pointer"
+                                aria-label={`Rolle für ${u.name}`}
+                              >
+                                {assignableRoles.map((roleOpt) => (
+                                  <option key={roleOpt} value={roleOpt}>
+                                    {ROLE_LABELS[roleOpt]}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+
+                            {canManageThis && banned && (
+                              <button
+                                type="button"
+                                onClick={() => void handleUnbanUser(u)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-950/80 border border-emerald-400/70 text-emerald-200 text-xs font-semibold cursor-pointer"
+                              >
+                                <ShieldCheck className="w-3.5 h-3.5" />
+                                Sperre aufheben
+                              </button>
+                            )}
+
+                            {canManageThis && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSanctionUserId((prev) => (prev === u.id ? null : u.id))
+                                }
+                                className="px-2.5 py-1.5 rounded-lg bg-[#0d1b34] border border-amber-500/50 text-xs text-amber-200 hover:bg-amber-950/60 cursor-pointer"
+                              >
+                                Sanktion
+                              </button>
+                            )}
+
+                            {canManageThis && (
+                              resetUserId === u.id ? (
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="password"
+                                    placeholder="Neues Passwort"
+                                    value={resetPasswordVal}
+                                    onChange={(e) => setResetPasswordVal(e.target.value)}
+                                    className="w-32 rounded-lg bg-[#0b162c] border border-slate-600 px-2.5 py-1.5 text-xs text-white"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleResetUserPassword(u.id)}
+                                    className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
+                                  >
+                                    OK
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setResetUserId(null);
+                                      setResetPasswordVal('');
+                                    }}
+                                    className="px-2 py-1.5 text-xs text-slate-400 cursor-pointer"
+                                  >
+                                    Abbr.
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setResetUserId(u.id)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#0d1b34] border border-slate-700 text-xs text-slate-200 hover:border-sky-400 cursor-pointer"
+                                >
+                                  Passwort
+                                </button>
+                              )
+                            )}
+
+                            {canManageThis && (
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteUser(u.id)}
+                                className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-950/60 cursor-pointer"
+                                title="Löschen"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {canManageThis && sanctionUserId === u.id && (
+                          <div className="rounded-lg bg-[#0b162c] border border-slate-700 p-3 space-y-2">
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <input
+                                type="text"
+                                maxLength={300}
+                                placeholder="Grund für Verwarnung oder Sperre…"
+                                value={sanctionReason}
+                                onChange={(e) => setSanctionReason(e.target.value)}
+                                className="flex-1 rounded-lg bg-[#060c1a] border border-slate-700 px-3 py-1.5 text-xs text-white"
+                              />
+                              <select
+                                value={sanctionHours}
+                                onChange={(e) => setSanctionHours(Number(e.target.value))}
+                                className="rounded-lg bg-[#060c1a] border border-slate-700 px-2.5 py-1.5 text-xs text-white"
+                              >
+                                {BAN_DURATIONS.map((d) => (
+                                  <option key={d.hours} value={d.hours}>
+                                    {d.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => void handleSanctionUser(u, 'warn')}
+                                className="px-3 py-1.5 rounded-lg bg-amber-900 border border-amber-400/70 text-amber-100 text-xs font-semibold cursor-pointer"
+                              >
+                                Verwarnen
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleSanctionUser(u, 'temp')}
+                                className="px-3 py-1.5 rounded-lg bg-rose-900 border border-rose-400/70 text-rose-100 text-xs font-semibold cursor-pointer"
+                              >
+                                Temp. sperren
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleSanctionUser(u, 'perm')}
+                                className="px-3 py-1.5 rounded-lg bg-red-700 border border-red-300 text-white text-xs font-bold cursor-pointer"
+                              >
+                                Perm. sperren
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setSanctionUserId(null)}
+                                className="px-2 py-1.5 text-xs text-slate-400 cursor-pointer"
+                              >
+                                Abbrechen
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
               {/* Admin: Categories */}
-              {adminSub === 'categories' && (
+              {adminSub === 'categories' && canContent && (
                 <div className="space-y-4">
                   <form onSubmit={handleCreateCategory} className="flex gap-2">
                     <input
@@ -570,7 +1138,7 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
                               />
                               <button
                                 type="button"
-                                onClick={() => handleRenameCategory(cat.id)}
+                                onClick={() => void handleRenameCategory(cat.id)}
                                 className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
                               >
                                 Speichern
@@ -605,7 +1173,7 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => handleDeleteCategory(cat.id)}
+                                  onClick={() => void handleDeleteCategory(cat.id)}
                                   className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-950/60 cursor-pointer"
                                   title="Löschen"
                                 >
@@ -622,7 +1190,7 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
               )}
 
               {/* Admin: Questions */}
-              {adminSub === 'questions' && (
+              {adminSub === 'questions' && canContent && (
                 <div className="space-y-5">
                   <form
                     onSubmit={handleSaveQuestion}
@@ -696,6 +1264,24 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
                         className="rounded-lg bg-[#0b162c] border border-slate-700 px-3 py-2 text-sm text-white"
                       />
                     </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        maxLength={2}
+                        placeholder="Ländercode (Flagge, z. B. de) – optional"
+                        value={qFlagCode}
+                        onChange={(e) => setQFlagCode(e.target.value.toLowerCase().replace(/[^a-z]/g, '').slice(0, 2))}
+                        className="rounded-lg bg-[#0b162c] border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                      />
+                      <input
+                        type="url"
+                        maxLength={500}
+                        placeholder="Bild-URL (https://…) – optional"
+                        value={qImageUrl}
+                        onChange={(e) => setQImageUrl(e.target.value)}
+                        className="rounded-lg bg-[#0b162c] border border-slate-700 px-3 py-2 text-sm text-white"
+                      />
+                    </div>
                     <button
                       type="submit"
                       className="px-5 py-2 rounded-lg point-tile text-white text-sm font-bold cursor-pointer"
@@ -727,20 +1313,28 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
                         categories.find((c) => c.id === q.categoryId)?.name ?? 'Kategorie';
                       return (
                         <div key={q.id} className="p-3.5 flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-xs text-slate-400 mb-0.5 tabular-nums">
-                              {catName} · {q.points} Punkte
-                            </p>
-                            <p className="text-sm font-semibold text-white">{q.prompt}</p>
-                            <p className="text-xs text-emerald-300 mt-1">
-                              Antwort: {q.answer}
-                              {q.acceptedAnswers.length > 1 && (
-                                <span className="text-slate-400">
-                                  {' '}
-                                  (+ {q.acceptedAnswers.filter((a) => a !== q.answer).join(', ')})
-                                </span>
-                              )}
-                            </p>
+                          <div className="flex items-start gap-3 min-w-0">
+                            {q.flagCode && /^[a-z]{2}$/.test(q.flagCode) && (
+                              <span
+                                className={`fi fi-${q.flagCode} w-10 h-7 rounded border border-slate-600 shrink-0 mt-1 bg-cover bg-center`}
+                                title={`Flagge: ${q.flagCode}`}
+                              />
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-xs text-slate-400 mb-0.5 tabular-nums">
+                                {catName} · {q.points} Punkte
+                              </p>
+                              <p className="text-sm font-semibold text-white">{q.prompt}</p>
+                              <p className="text-xs text-emerald-300 mt-1">
+                                Antwort: {q.answer}
+                                {q.acceptedAnswers.length > 1 && (
+                                  <span className="text-slate-400">
+                                    {' '}
+                                    (+ {q.acceptedAnswers.filter((a) => a !== q.answer).join(', ')})
+                                  </span>
+                                )}
+                              </p>
+                            </div>
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <button
@@ -753,7 +1347,7 @@ export function SettingsModal({ user, onClose, onUserUpdated }: SettingsModalPro
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleDeleteQuestion(q.id)}
+                              onClick={() => void handleDeleteQuestion(q.id)}
                               className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-950/60 cursor-pointer"
                               title="Löschen"
                             >

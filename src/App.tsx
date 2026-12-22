@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import type { PublicUser, RoomSnapshot } from './types';
 import { apiFetch } from './lib/api';
 import { playSound } from './lib/sound';
@@ -9,14 +10,28 @@ import { GameBoardView } from './components/GameBoardView';
 import { GameOverView } from './components/GameOverView';
 import { SettingsModal } from './components/SettingsModal';
 
+interface ToastState {
+  message: string;
+  tone: 'error' | 'success' | 'info';
+}
+
+function isAccountBanError(status: number, message: string): boolean {
+  if (status !== 403) return false;
+  if (message.includes('Raum')) return false;
+  return /account ist .*gesperrt|dauerhaft gesperrt|temporär gesperrt/i.test(message);
+}
+
 export default function App() {
   const [authChecked, setAuthChecked] = useState(false);
   const [hasAdmin, setHasAdmin] = useState(false);
   const [user, setUser] = useState<PublicUser | null>(null);
   const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
+  const [openReportCount, setOpenReportCount] = useState(0);
+  const [banNotice, setBanNotice] = useState<string | null>(null);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [ackLoading, setAckLoading] = useState(false);
 
   const prevStageRef = useRef<string | null>(null);
   const prevPhaseRef = useRef<string | null>(null);
@@ -24,11 +39,22 @@ export default function App() {
   const phaseRef = useRef<string | null>(null);
   const pollInFlightRef = useRef(false);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
+  const showToast = useCallback((message: string, tone: ToastState['tone'] = 'error') => {
+    setToast({ message, tone });
     setTimeout(() => {
-      setToast((curr) => (curr === msg ? null : curr));
+      setToast((curr) => (curr && curr.message === message ? null : curr));
     }, 3500);
+  }, []);
+
+  const forceLogoutBanned = useCallback((reason: string) => {
+    currentRoomCodeRef.current = null;
+    phaseRef.current = null;
+    setRoom(null);
+    setActiveRoomCode(null);
+    setUser(null);
+    setOpenReportCount(0);
+    setSettingsOpen(false);
+    setBanNotice(reason);
   }, []);
 
   const applyRoomSnapshot = useCallback((snap: RoomSnapshot) => {
@@ -59,12 +85,20 @@ export default function App() {
   // Auto-restore browser session on boot
   useEffect(() => {
     let active = true;
-    void apiFetch<{ user: PublicUser | null; activeRoomCode: string | null; hasAdmin: boolean }>(
-      '/api/auth/me'
-    ).then((res) => {
+    void apiFetch<{
+      user: PublicUser | null;
+      activeRoomCode: string | null;
+      hasAdmin: boolean;
+      openReportCount?: number;
+      banNotice?: string;
+    }>('/api/auth/me').then((res) => {
       if (!active) return;
       if (res.ok) {
         setHasAdmin(Boolean(res.data.hasAdmin));
+        setOpenReportCount(res.data.openReportCount ?? 0);
+        if (res.data.banNotice) {
+          setBanNotice(res.data.banNotice);
+        }
         if (res.data.user) {
           setUser(res.data.user);
           setActiveRoomCode(res.data.activeRoomCode);
@@ -99,13 +133,19 @@ export default function App() {
 
         if (res.ok && res.data.room) {
           applyRoomSnapshot(res.data.room);
-        } else if (!res.ok && (res.status === 404 || res.status === 403)) {
-          currentRoomCodeRef.current = null;
-          phaseRef.current = null;
-          setRoom(null);
-          setActiveRoomCode(null);
-          showToast(res.error);
-          return;
+        } else if (!res.ok) {
+          if (isAccountBanError(res.status, res.error)) {
+            forceLogoutBanned(res.error);
+            return;
+          }
+          if (res.status === 404 || res.status === 403) {
+            currentRoomCodeRef.current = null;
+            phaseRef.current = null;
+            setRoom(null);
+            setActiveRoomCode(null);
+            showToast(res.error);
+            return;
+          }
         }
       }
 
@@ -130,7 +170,7 @@ export default function App() {
       if (timerId) clearTimeout(timerId);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [user, room?.code, applyRoomSnapshot, showToast]);
+  }, [user, room?.code, applyRoomSnapshot, showToast, forceLogoutBanned]);
 
   const sendAction = useCallback(
     async (payload: Record<string, unknown>) => {
@@ -146,6 +186,10 @@ export default function App() {
       );
 
       if (!res.ok) {
+        if (isAccountBanError(res.status, res.error)) {
+          forceLogoutBanned(res.error);
+          return;
+        }
         showToast(res.error);
         return;
       }
@@ -162,7 +206,7 @@ export default function App() {
         applyRoomSnapshot(res.data.room);
       }
     },
-    [applyRoomSnapshot, showToast]
+    [applyRoomSnapshot, showToast, forceLogoutBanned]
   );
 
   const handleEnterRoom = useCallback(
@@ -171,12 +215,16 @@ export default function App() {
         method: 'POST',
       });
       if (!res.ok) {
+        if (isAccountBanError(res.status, res.error)) {
+          forceLogoutBanned(res.error);
+          return;
+        }
         showToast(res.error);
         return;
       }
       applyRoomSnapshot(res.data.room);
     },
-    [applyRoomSnapshot, showToast]
+    [applyRoomSnapshot, showToast, forceLogoutBanned]
   );
 
   const handleLeaveRoom = useCallback(async () => {
@@ -200,8 +248,23 @@ export default function App() {
     setUser(null);
     setRoom(null);
     setActiveRoomCode(null);
+    setOpenReportCount(0);
+    setBanNotice(null);
     setSettingsOpen(false);
   }, []);
+
+  const handleAckWarnings = useCallback(async () => {
+    setAckLoading(true);
+    const res = await apiFetch<{ user: PublicUser }>('/api/account/warnings/ack', {
+      method: 'POST',
+    });
+    setAckLoading(false);
+    if (res.ok) {
+      setUser(res.data.user);
+    } else {
+      showToast(res.error);
+    }
+  }, [showToast]);
 
   const handleSendProp = useCallback(
     (msg: Record<string, unknown>) => {
@@ -209,6 +272,8 @@ export default function App() {
     },
     [sendAction]
   );
+
+  const unacknowledgedWarnings = user?.warnings?.filter((w) => !w.acknowledged) ?? [];
 
   if (!authChecked) {
     return (
@@ -223,9 +288,12 @@ export default function App() {
       {!user ? (
         <AuthView
           hasAdmin={hasAdmin}
-          onAuthenticated={(u, roomCode) => {
+          banNotice={banNotice}
+          onAuthenticated={(u, roomCode, reportsCount = 0) => {
+            setBanNotice(null);
             setUser(u);
             setActiveRoomCode(roomCode);
+            setOpenReportCount(reportsCount);
             if (u.isAdmin) setHasAdmin(true);
           }}
         />
@@ -233,18 +301,26 @@ export default function App() {
         <StartScreen
           user={user}
           activeRoomCode={activeRoomCode}
+          openReportCount={openReportCount}
           onEnterRoom={(code) => void handleEnterRoom(code)}
           onOpenSettings={() => setSettingsOpen(true)}
           onLogout={() => void handleLogout()}
         />
       ) : room.phase === 'lobby' ? (
-        <LobbyView user={user} room={room} send={handleSendProp} onLeave={() => void handleLeaveRoom()} />
+        <LobbyView
+          user={user}
+          room={room}
+          send={handleSendProp}
+          onLeave={() => void handleLeaveRoom()}
+          onToast={showToast}
+        />
       ) : room.phase === 'playing' ? (
         <GameBoardView
           user={user}
           room={room}
           send={handleSendProp}
           onLeave={() => void handleLeaveRoom()}
+          onToast={showToast}
         />
       ) : (
         <GameOverView
@@ -258,14 +334,58 @@ export default function App() {
       {user && settingsOpen && (
         <SettingsModal
           user={user}
+          openReportCount={openReportCount}
+          onOpenReportCountChange={setOpenReportCount}
           onClose={() => setSettingsOpen(false)}
           onUserUpdated={(updated) => setUser(updated)}
         />
       )}
 
+      {user && unacknowledgedWarnings.length > 0 && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl bg-[#0b162c] border-2 border-amber-400/80 shadow-2xl p-6 space-y-4 anim-modal-pop">
+            <div className="flex items-center gap-3 text-amber-300">
+              <AlertTriangle className="w-7 h-7 shrink-0" />
+              <h2 className="text-xl font-extrabold text-white">
+                {unacknowledgedWarnings.length > 1 ? 'Verwarnungen erhalten' : 'Verwarnung erhalten'}
+              </h2>
+            </div>
+            <div className="space-y-2.5 max-h-60 overflow-y-auto">
+              {unacknowledgedWarnings.map((w) => (
+                <div
+                  key={w.id}
+                  className="rounded-xl bg-amber-950/45 border border-amber-500/40 px-4 py-3 text-sm space-y-1"
+                >
+                  <p className="font-semibold text-amber-100 whitespace-pre-wrap break-words">
+                    {w.reason}
+                  </p>
+                  <p className="text-xs text-amber-200/70">Von {w.issuedBy}</p>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={ackLoading}
+              onClick={() => void handleAckWarnings()}
+              className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm cursor-pointer disabled:opacity-60 min-h-[44px]"
+            >
+              {ackLoading ? 'Wird bestätigt…' : 'Verstanden'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {toast && (
-        <div className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-50 rounded-xl bg-rose-950/95 border border-rose-400/70 px-5 py-2.5 text-sm font-medium text-rose-100 shadow-2xl text-center anim-toast-in">
-          {toast}
+        <div
+          className={`fixed bottom-4 inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-50 rounded-xl px-5 py-2.5 text-sm font-medium shadow-2xl text-center anim-toast-in border ${
+            toast.tone === 'success'
+              ? 'bg-emerald-950/95 border-emerald-400/70 text-emerald-100'
+              : toast.tone === 'info'
+                ? 'bg-sky-950/95 border-sky-400/70 text-sky-100'
+                : 'bg-rose-950/95 border-rose-400/70 text-rose-100'
+          }`}
+        >
+          {toast.message}
         </div>
       )}
     </>

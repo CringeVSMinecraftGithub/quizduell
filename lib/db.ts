@@ -1,11 +1,16 @@
 import {
-  AVATAR_ICON_IDS,
-  type AvatarIconId,
   type CategoryRecord,
   type PointValue,
   type PublicUser,
   type QuestionRecord,
+  type ReportDecision,
+  type ReportReason,
+  type ReportRecord,
+  type ReportStatus,
+  type UserRole,
+  type UserWarning,
 } from '../src/types';
+import { FOUNDER_USERNAME_LOWER, isStaffRole, resolveEffectiveRole } from '../src/lib/roles';
 import { getStore } from './redis';
 import { buildSeedRecords, SEED_VERSION } from './seed';
 import { generateId, hashPassword, hashSessionToken } from './utils';
@@ -16,23 +21,38 @@ export interface StoredUser {
   username: string;
   usernameLower: string;
   passwordHash: string;
-  isAdmin: boolean;
-  avatarIcon?: AvatarIconId;
+  role?: UserRole;
+  isAdmin?: boolean; // legacy compatibility
+  avatarVersion?: number;
+  hasAvatar?: boolean;
+  warnings?: UserWarning[];
+  bannedUntil?: string | null;
+  permanentlyBanned?: boolean;
+  banReason?: string | null;
+  sessionEpoch?: number;
   createdAt: string;
+}
+
+export interface StoredAvatar {
+  mime: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+  base64: string;
 }
 
 interface StoredSession {
   userId: string;
+  sessionEpoch: number;
   createdAt: string;
 }
 
 const KEY_USERS = 'qd:users';
 const KEY_USERNAMES = 'qd:usernames';
+const KEY_AVATARS = 'qd:avatars';
+const KEY_REPORTS = 'qd:reports';
 const KEY_CATEGORIES = 'qd:categories';
 const KEY_QUESTIONS = 'qd:questions';
 const KEY_SEEDED = 'qd:seeded';
 const KEY_SEED_VERSION = 'qd:seed_version';
-const KEY_ADMIN_CLAIMED = 'qd:admin_claimed';
+const KEY_MANAGER_CLAIMED = 'qd:admin_claimed';
 const sessionKey = (tokenHash: string) => `qd:session:${tokenHash}`;
 
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
@@ -49,17 +69,52 @@ function parseRecord<T>(raw: unknown): T | null {
   return raw as T;
 }
 
-function isValidAvatar(val: unknown): val is AvatarIconId {
-  return typeof val === 'string' && AVATAR_ICON_IDS.includes(val as AvatarIconId);
+export function getActiveBanInfo(u: StoredUser): {
+  banned: boolean;
+  permanent: boolean;
+  until: string | null;
+  reason: string | null;
+} {
+  if (u.usernameLower === FOUNDER_USERNAME_LOWER) {
+    return { banned: false, permanent: false, until: null, reason: null };
+  }
+  if (u.permanentlyBanned) {
+    return {
+      banned: true,
+      permanent: true,
+      until: null,
+      reason: u.banReason ?? 'Permanente Sperre durch das Moderationsteam.',
+    };
+  }
+  if (u.bannedUntil) {
+    const untilMs = Date.parse(u.bannedUntil);
+    if (Number.isFinite(untilMs) && untilMs > Date.now()) {
+      return {
+        banned: true,
+        permanent: false,
+        until: u.bannedUntil,
+        reason: u.banReason ?? 'Temporäre Sperre durch das Moderationsteam.',
+      };
+    }
+  }
+  return { banned: false, permanent: false, until: null, reason: null };
 }
 
 function toPublicUser(u: StoredUser): PublicUser {
+  const role = resolveEffectiveRole(u.username, u.role, u.isAdmin);
+  const ban = getActiveBanInfo(u);
+  const avatarVersion = u.avatarVersion ?? 0;
   return {
     id: u.id,
     name: u.name,
     username: u.username,
-    isAdmin: u.isAdmin,
-    avatarIcon: isValidAvatar(u.avatarIcon) ? u.avatarIcon : 'user',
+    role,
+    isAdmin: isStaffRole(role),
+    avatarUrl: u.hasAvatar && avatarVersion > 0 ? `/api/avatars/${encodeURIComponent(u.id)}?v=${avatarVersion}` : null,
+    warnings: Array.isArray(u.warnings) ? u.warnings : [],
+    bannedUntil: ban.until,
+    permanentlyBanned: ban.permanent,
+    banReason: ban.banned ? ban.reason : null,
     createdAt: u.createdAt,
   };
 }
@@ -112,9 +167,18 @@ class RedisDatabase {
     }
 
     const passwordHash = await hashPassword(password);
-    // Atomically claim the very first user as Admin
-    const claimedAdmin = await store.set(KEY_ADMIN_CLAIMED, '1', { nx: true });
-    const isAdmin = claimedAdmin === 'OK';
+
+    // Strictly ONLY "Beolerger" ever receives founder role.
+    // The first non-Beolerger account on a fresh DB claims manager so the app always stays manageable.
+    let role: UserRole = 'user';
+    if (usernameLower === FOUNDER_USERNAME_LOWER) {
+      role = 'founder';
+    } else {
+      const claimedFirst = await store.set(KEY_MANAGER_CLAIMED, '1', { nx: true });
+      if (claimedFirst === 'OK') {
+        role = 'manager';
+      }
+    }
 
     const user: StoredUser = {
       id: generateId('usr'),
@@ -122,8 +186,15 @@ class RedisDatabase {
       username,
       usernameLower,
       passwordHash,
-      isAdmin,
-      avatarIcon: 'user',
+      role,
+      isAdmin: isStaffRole(role),
+      avatarVersion: 0,
+      hasAvatar: false,
+      warnings: [],
+      bannedUntil: null,
+      permanentlyBanned: false,
+      banReason: null,
+      sessionEpoch: 1,
       createdAt: new Date().toISOString(),
     };
 
@@ -164,7 +235,7 @@ class RedisDatabase {
 
   public async hasAdminUser(): Promise<boolean> {
     const users = await this.listStoredUsers();
-    return users.some((u) => u.isAdmin);
+    return users.some((u) => isStaffRole(resolveEffectiveRole(u.username, u.role, u.isAdmin)));
   }
 
   public toPublic(u: StoredUser): PublicUser {
@@ -173,40 +244,148 @@ class RedisDatabase {
 
   public async updateUserProfile(
     userId: string,
-    updates: { name?: string; newPassword?: string; avatarIcon?: AvatarIconId }
+    updates: { name?: string; newPassword?: string }
   ): Promise<PublicUser | null> {
     const store = getStore();
     const user = await this.getUserById(userId);
     if (!user) return null;
     if (updates.name !== undefined) user.name = updates.name;
-    if (updates.avatarIcon !== undefined && isValidAvatar(updates.avatarIcon)) {
-      user.avatarIcon = updates.avatarIcon;
-    }
     if (updates.newPassword) {
       user.passwordHash = await hashPassword(updates.newPassword);
+      // Keep current caller signed in after password change by not bumping epoch here
     }
+    user.role = resolveEffectiveRole(user.username, user.role, user.isAdmin);
+    user.isAdmin = isStaffRole(user.role);
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return toPublicUser(user);
+  }
+
+  public async setUserAvatar(
+    userId: string,
+    mime: StoredAvatar['mime'],
+    base64: string
+  ): Promise<PublicUser | null> {
+    const store = getStore();
+    const user = await this.getUserById(userId);
+    if (!user) return null;
+    await store.hset(KEY_AVATARS, { [userId]: { mime, base64 } });
+    user.hasAvatar = true;
+    user.avatarVersion = (user.avatarVersion ?? 0) + 1;
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return toPublicUser(user);
+  }
+
+  public async removeUserAvatar(userId: string): Promise<PublicUser | null> {
+    const store = getStore();
+    const user = await this.getUserById(userId);
+    if (!user) return null;
+    await store.hdel(KEY_AVATARS, userId);
+    user.hasAvatar = false;
+    user.avatarVersion = (user.avatarVersion ?? 0) + 1;
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return toPublicUser(user);
+  }
+
+  public async getUserAvatar(userId: string): Promise<StoredAvatar | null> {
+    const store = getStore();
+    const raw = await store.hget<StoredAvatar>(KEY_AVATARS, userId);
+    return parseRecord<StoredAvatar>(raw);
+  }
+
+  public async acknowledgeWarnings(userId: string): Promise<PublicUser | null> {
+    const store = getStore();
+    const user = await this.getUserById(userId);
+    if (!user) return null;
+    user.warnings = (user.warnings ?? []).map((w) => ({ ...w, acknowledged: true }));
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return toPublicUser(user);
+  }
+
+  public async issueWarning(
+    targetUserId: string,
+    reason: string,
+    issuedBy: string
+  ): Promise<PublicUser | null> {
+    const store = getStore();
+    const user = await this.getUserById(targetUserId);
+    if (!user) return null;
+    const warning: UserWarning = {
+      id: generateId('warn'),
+      reason,
+      issuedBy,
+      issuedAt: new Date().toISOString(),
+      acknowledged: false,
+    };
+    user.warnings = [warning, ...(user.warnings ?? [])].slice(0, 20);
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return toPublicUser(user);
+  }
+
+  public async applyBan(
+    targetUserId: string,
+    opts: { permanent: boolean; durationHours?: number; reason: string }
+  ): Promise<PublicUser | null> {
+    const store = getStore();
+    const user = await this.getUserById(targetUserId);
+    if (!user || user.usernameLower === FOUNDER_USERNAME_LOWER) return null;
+
+    if (opts.permanent) {
+      user.permanentlyBanned = true;
+      user.bannedUntil = null;
+    } else {
+      const hours = Math.max(1, Math.min(24 * 365, opts.durationHours ?? 24));
+      user.permanentlyBanned = false;
+      user.bannedUntil = new Date(Date.now() + hours * 3600 * 1000).toISOString();
+    }
+    user.banReason = opts.reason;
+    // Increment sessionEpoch so every existing cookie/session becomes invalid immediately
+    user.sessionEpoch = (user.sessionEpoch ?? 1) + 1;
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return toPublicUser(user);
+  }
+
+  public async unbanUser(targetUserId: string): Promise<PublicUser | null> {
+    const store = getStore();
+    const user = await this.getUserById(targetUserId);
+    if (!user) return null;
+    user.permanentlyBanned = false;
+    user.bannedUntil = null;
+    user.banReason = null;
     await store.hset(KEY_USERS, { [user.id]: user });
     return toPublicUser(user);
   }
 
   public async adminUpdateUser(
     targetUserId: string,
-    updates: { name?: string; isAdmin?: boolean; newPassword?: string }
+    updates: {
+      name?: string;
+      role?: UserRole;
+      newPassword?: string;
+      unban?: boolean;
+    }
   ): Promise<{ user?: PublicUser; error?: string }> {
     const store = getStore();
     const user = await this.getUserById(targetUserId);
     if (!user) return { error: 'NOT_FOUND' };
 
-    if (updates.isAdmin === false && user.isAdmin) {
-      const all = await this.listStoredUsers();
-      const adminCount = all.filter((u) => u.isAdmin).length;
-      if (adminCount <= 1) return { error: 'LAST_ADMIN' };
-    }
-
     if (updates.name !== undefined) user.name = updates.name;
-    if (typeof updates.isAdmin === 'boolean') user.isAdmin = updates.isAdmin;
+    if (updates.role !== undefined) {
+      if (user.usernameLower === FOUNDER_USERNAME_LOWER) {
+        user.role = 'founder';
+      } else if (updates.role !== 'founder') {
+        user.role = updates.role;
+      }
+      user.role = resolveEffectiveRole(user.username, user.role, user.isAdmin);
+      user.isAdmin = isStaffRole(user.role);
+    }
     if (updates.newPassword) {
       user.passwordHash = await hashPassword(updates.newPassword);
+      user.sessionEpoch = (user.sessionEpoch ?? 1) + 1;
+    }
+    if (updates.unban) {
+      user.permanentlyBanned = false;
+      user.bannedUntil = null;
+      user.banReason = null;
     }
     await store.hset(KEY_USERS, { [user.id]: user });
     return { user: toPublicUser(user) };
@@ -216,16 +395,14 @@ class RedisDatabase {
     const store = getStore();
     const user = await this.getUserById(targetUserId);
     if (!user) return { ok: false, error: 'NOT_FOUND' };
-
-    if (user.isAdmin) {
-      const all = await this.listStoredUsers();
-      const adminCount = all.filter((u) => u.isAdmin).length;
-      if (adminCount <= 1) return { ok: false, error: 'LAST_ADMIN' };
+    if (user.usernameLower === FOUNDER_USERNAME_LOWER) {
+      return { ok: false, error: 'PROTECTED_FOUNDER' };
     }
 
     await Promise.all([
       store.hdel(KEY_USERS, user.id),
       store.hdel(KEY_USERNAMES, user.usernameLower),
+      store.hdel(KEY_AVATARS, user.id),
     ]);
     return { ok: true };
   }
@@ -233,29 +410,136 @@ class RedisDatabase {
   // --- Sessions ---
   public async createSession(rawToken: string, userId: string): Promise<void> {
     const store = getStore();
+    const user = await this.getUserById(userId);
     const tokenHash = hashSessionToken(rawToken);
     const session: StoredSession = {
       userId,
+      sessionEpoch: user?.sessionEpoch ?? 1,
       createdAt: new Date().toISOString(),
     };
     await store.set(sessionKey(tokenHash), session, { ex: SESSION_TTL_SECONDS });
   }
 
-  public async getUserBySessionToken(rawToken: string | undefined): Promise<PublicUser | null> {
-    if (!rawToken) return null;
+  public async getSessionState(rawToken: string | undefined): Promise<{
+    user: PublicUser | null;
+    bannedInfo?: { permanent: boolean; until: string | null; reason: string | null };
+  }> {
+    if (!rawToken) return { user: null };
     const store = getStore();
     const tokenHash = hashSessionToken(rawToken);
     const raw = await store.get<StoredSession>(sessionKey(tokenHash));
     const session = parseRecord<StoredSession>(raw);
-    if (!session?.userId) return null;
+    if (!session?.userId) return { user: null };
     const user = await this.getUserById(session.userId);
-    return user ? toPublicUser(user) : null;
+    if (!user) return { user: null };
+
+    const ban = getActiveBanInfo(user);
+    if (ban.banned) {
+      await store.del(sessionKey(tokenHash));
+      return { user: null, bannedInfo: { permanent: ban.permanent, until: ban.until, reason: ban.reason } };
+    }
+
+    const currentEpoch = user.sessionEpoch ?? 1;
+    if ((session.sessionEpoch ?? 1) !== currentEpoch) {
+      await store.del(sessionKey(tokenHash));
+      return { user: null };
+    }
+
+    return { user: toPublicUser(user) };
+  }
+
+  public async getUserBySessionToken(rawToken: string | undefined): Promise<PublicUser | null> {
+    const state = await this.getSessionState(rawToken);
+    return state.user;
   }
 
   public async deleteSession(rawToken: string | undefined): Promise<void> {
     if (!rawToken) return;
     const store = getStore();
     await store.del(sessionKey(hashSessionToken(rawToken)));
+  }
+
+  // --- Reports ---
+  public async createReport(input: {
+    reporter: PublicUser;
+    reported: PublicUser;
+    roomCode: string | null;
+    reason: ReportReason;
+    details: string;
+  }): Promise<ReportRecord> {
+    const store = getStore();
+    const report: ReportRecord = {
+      id: generateId('rpt'),
+      reporterUserId: input.reporter.id,
+      reporterName: input.reporter.name,
+      reporterUsername: input.reporter.username,
+      reportedUserId: input.reported.id,
+      reportedName: input.reported.name,
+      reportedUsername: input.reported.username,
+      reportedRole: input.reported.role,
+      roomCode: input.roomCode,
+      reason: input.reason,
+      details: input.details,
+      status: 'open',
+      resolutionNote: null,
+      resolvedByName: null,
+      resolvedByRole: null,
+      resolvedAt: null,
+      createdAt: new Date().toISOString(),
+    };
+    await store.hset(KEY_REPORTS, { [report.id]: report });
+    return report;
+  }
+
+  public async getReportById(id: string): Promise<ReportRecord | null> {
+    const store = getStore();
+    const raw = await store.hget<ReportRecord>(KEY_REPORTS, id);
+    return parseRecord<ReportRecord>(raw);
+  }
+
+  public async listReports(): Promise<ReportRecord[]> {
+    const store = getStore();
+    const all = await store.hgetall<Record<string, ReportRecord>>(KEY_REPORTS);
+    if (!all) return [];
+    const list: ReportRecord[] = [];
+    for (const v of Object.values(all)) {
+      const parsed = parseRecord<ReportRecord>(v);
+      if (parsed) list.push(parsed);
+    }
+    return list.sort((a, b) => {
+      if (a.status === 'open' && b.status !== 'open') return -1;
+      if (a.status !== 'open' && b.status === 'open') return 1;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+  }
+
+  public async countOpenReports(): Promise<number> {
+    const all = await this.listReports();
+    return all.filter((r) => r.status === 'open').length;
+  }
+
+  public async markReportResolved(
+    reportId: string,
+    decision: ReportDecision,
+    resolver: PublicUser,
+    note: string
+  ): Promise<ReportRecord | null> {
+    const store = getStore();
+    const report = await this.getReportById(reportId);
+    if (!report) return null;
+    const statusMap: Record<ReportDecision, ReportStatus> = {
+      dismiss: 'dismissed',
+      warn: 'warned',
+      temp_ban: 'temp_ban',
+      perm_ban: 'perm_ban',
+    };
+    report.status = statusMap[decision];
+    report.resolutionNote = note || null;
+    report.resolvedByName = resolver.name;
+    report.resolvedByRole = resolver.role;
+    report.resolvedAt = new Date().toISOString();
+    await store.hset(KEY_REPORTS, { [report.id]: report });
+    return report;
   }
 
   // --- Categories ---
@@ -334,6 +618,8 @@ class RedisDatabase {
     prompt: string;
     answer: string;
     acceptedAnswers: string[];
+    flagCode?: string;
+    imageUrl?: string;
   }): Promise<QuestionRecord | null> {
     const store = getStore();
     const cat = await store.hget<CategoryRecord>(KEY_CATEGORIES, input.categoryId);
@@ -348,6 +634,8 @@ class RedisDatabase {
       prompt: input.prompt,
       answer: input.answer,
       acceptedAnswers: deduped,
+      ...(input.flagCode ? { flagCode: input.flagCode } : {}),
+      ...(input.imageUrl ? { imageUrl: input.imageUrl } : {}),
       createdAt: new Date().toISOString(),
     };
     await store.hset(KEY_QUESTIONS, { [q.id]: q });
@@ -362,6 +650,8 @@ class RedisDatabase {
       prompt?: string;
       answer?: string;
       acceptedAnswers?: string[];
+      flagCode?: string | null;
+      imageUrl?: string | null;
     }
   ): Promise<QuestionRecord | null> {
     const store = getStore();
@@ -380,6 +670,14 @@ class RedisDatabase {
       q.acceptedAnswers = Array.from(
         new Set([q.answer, ...input.acceptedAnswers].map((s) => s.trim()).filter(Boolean))
       );
+    }
+    if (input.flagCode !== undefined) {
+      if (input.flagCode) q.flagCode = input.flagCode;
+      else delete q.flagCode;
+    }
+    if (input.imageUrl !== undefined) {
+      if (input.imageUrl) q.imageUrl = input.imageUrl;
+      else delete q.imageUrl;
     }
     await store.hset(KEY_QUESTIONS, { [q.id]: q });
     return q;

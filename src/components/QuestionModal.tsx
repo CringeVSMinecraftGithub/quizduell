@@ -138,11 +138,28 @@ export function QuestionModal({ user, room, nowMs, send }: QuestionModalProps) {
           </div>
         </div>
 
-        {/* Center Question Prompt */}
-        <div className="text-center px-1 sm:px-6 mb-5 sm:mb-6">
+        {/* Center Question Prompt + Optional Flag / Image */}
+        <div className="text-center px-1 sm:px-6 mb-5 sm:mb-6 space-y-4">
           <h2 className="text-xl sm:text-3xl md:text-4xl font-extrabold uppercase tracking-wide text-white leading-tight [text-wrap:balance] drop-shadow-[0_2px_10px_rgba(0,0,0,0.4)]">
             {aq.prompt}
           </h2>
+          {aq.flagCode && /^[a-z]{2}$/.test(aq.flagCode) ? (
+            <div className="w-44 h-[132px] sm:w-56 sm:h-[168px] mx-auto rounded-xl overflow-hidden border-2 border-sky-300/65 shadow-[0_12px_36px_rgba(0,0,0,0.55)] bg-[#060c1a]">
+              <span
+                className={`fi fi-${aq.flagCode} block w-full h-full bg-cover bg-center`}
+                role="img"
+                aria-label="Länderflagge"
+              />
+            </div>
+          ) : aq.imageUrl ? (
+            <div className="flex justify-center">
+              <img
+                src={aq.imageUrl}
+                alt="Fragebild"
+                className="max-h-48 sm:max-h-56 rounded-xl border-2 border-sky-300/50 object-contain shadow-[0_12px_36px_rgba(0,0,0,0.5)] bg-[#060c1a]"
+              />
+            </div>
+          ) : null}
         </div>
 
         {/* Active Player/Team badge matching reference screenshot */}
@@ -156,10 +173,11 @@ export function QuestionModal({ user, room, nowMs, send }: QuestionModalProps) {
           >
             {aq.stage !== 'buzz_open' && (
               <div className="flex -space-x-2 shrink-0">
-                {(aq.actorAvatarIcons ?? []).slice(0, 4).map((icon, idx) => (
+                {(aq.actorAvatarUrls ?? []).slice(0, 4).map((url, idx) => (
                   <PlayerAvatar
                     key={`${aq.actorId}-av-${idx}`}
-                    icon={icon}
+                    src={url}
+                    name={aq.actorAvatarNames?.[idx]}
                     size="xs"
                     className="ring-2 ring-[#0d1f44]"
                   />

@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Crown, Heart, LogOut, Shield, User, Users, Zap } from 'lucide-react';
-import { POINT_VALUES, type PublicUser, type RoomSnapshot, type TeamId } from '../types';
-import { PlayerAvatar } from '../lib/avatars';
+import { POINT_VALUES, type PublicUser, type RoomMember, type RoomSnapshot, type TeamId } from '../types';
+import { PlayerAvatar, RoleBadgeIcon } from '../lib/avatars';
 import { QuizDuellLogo } from './QuizDuellLogo';
 import { QuestionModal } from './QuestionModal';
+import { PlayerActionModal } from './PlayerActionModal';
 
 interface GameBoardViewProps {
   user: PublicUser;
   room: RoomSnapshot;
   send: (msg: Record<string, unknown>) => void;
   onLeave: () => void;
+  onToast?: (msg: string, tone?: 'error' | 'success' | 'info') => void;
 }
 
 const CARD_PALETTES = [
@@ -23,9 +25,10 @@ const CARD_PALETTES = [
   { border: 'border-pink-500/80', pill: 'bg-pink-600 text-white', glow: 'shadow-[0_0_24px_rgba(236,72,153,0.45)]' },
 ];
 
-export function GameBoardView({ user, room, send, onLeave }: GameBoardViewProps) {
+export function GameBoardView({ user, room, send, onLeave, onToast }: GameBoardViewProps) {
   const clockOffsetRef = useRef<number>(room.serverTimeMs - Date.now());
   const [nowMs, setNowMs] = useState<number>(() => room.serverTimeMs);
+  const [selectedMember, setSelectedMember] = useState<RoomMember | null>(null);
 
   // Keep client-server clock offset synced on every incoming snapshot
   useEffect(() => {
@@ -74,15 +77,29 @@ export function GameBoardView({ user, room, send, onLeave }: GameBoardViewProps)
       <header className="w-full max-w-[1440px] mx-auto grid grid-cols-2 lg:grid-cols-12 items-start gap-2.5 sm:gap-3">
         {/* Top-Left: Host Box */}
         <div className="col-span-1 lg:col-span-3 flex flex-col gap-1.5 order-1">
-          <div className="rounded-xl bg-[#070d1d]/95 border border-sky-500/35 px-3 sm:px-4 py-2.5 sm:py-3 flex flex-col items-center gap-1.5 shadow-lg">
+          <button
+            type="button"
+            disabled={isHost}
+            onClick={() => {
+              const hostMember = room.members.find((m) => m.userId === room.hostUserId);
+              if (hostMember && hostMember.userId !== user.id) {
+                setSelectedMember(hostMember);
+              }
+            }}
+            className={`rounded-xl bg-[#070d1d]/95 border border-sky-500/35 px-3 sm:px-4 py-2.5 sm:py-3 flex flex-col items-center gap-1.5 shadow-lg text-center ${
+              !isHost ? 'hover:border-sky-400/70 cursor-pointer' : 'cursor-default'
+            }`}
+            title={!isHost ? 'Host melden' : undefined}
+          >
             <div className="flex items-center gap-1.5">
-              <PlayerAvatar icon={room.hostAvatarIcon} size="sm" />
+              <PlayerAvatar src={room.hostAvatarUrl} name={room.hostName} size="sm" />
               <Crown className="w-4 h-4 text-amber-400 shrink-0" />
             </div>
-            <span className="px-3 py-0.5 rounded-full bg-gradient-to-b from-[#b81436] to-[#7c0a22] text-white text-xs sm:text-sm font-bold tracking-wide truncate max-w-full">
-              {room.hostName}
+            <span className="px-3 py-0.5 rounded-full bg-gradient-to-b from-[#b81436] to-[#7c0a22] text-white text-xs sm:text-sm font-bold tracking-wide inline-flex items-center gap-1 max-w-full">
+              <span className="truncate">{room.hostName}</span>
+              <RoleBadgeIcon role={room.hostRole} size="xs" className="text-amber-200 drop-shadow-none" />
             </span>
-          </div>
+          </button>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] sm:text-xs px-0.5">
             <span className="font-mono text-slate-400">Code {room.code}</span>
             {isHost && (
@@ -319,12 +336,25 @@ export function GameBoardView({ user, room, send, onLeave }: GameBoardViewProps)
                       {team.score} <span className="text-sm sm:text-base font-sans font-semibold text-slate-400">PTS</span>
                     </div>
                     <div className="flex flex-wrap items-center justify-center gap-1.5">
-                      {tMembers.map((m) => (
-                        <span key={m.userId} className="inline-flex items-center gap-1 text-[11px] sm:text-xs text-slate-300">
-                          <PlayerAvatar icon={m.avatarIcon} size="xs" />
-                          <span className="max-w-[80px] truncate">{m.name}</span>
-                        </span>
-                      ))}
+                      {tMembers.map((m) => {
+                        const isOther = m.userId !== user.id;
+                        return (
+                          <button
+                            key={m.userId}
+                            type="button"
+                            disabled={!isOther}
+                            onClick={() => isOther && setSelectedMember(m)}
+                            className={`inline-flex items-center gap-1 text-[11px] sm:text-xs text-slate-300 rounded-full pr-1.5 py-0.5 transition-colors ${
+                              isOther ? 'hover:bg-slate-800/80 hover:text-white cursor-pointer' : 'cursor-default'
+                            }`}
+                            title={isOther ? `${m.name} melden` : undefined}
+                          >
+                            <PlayerAvatar src={m.avatarUrl} name={m.name} size="xs" />
+                            <span className="max-w-[80px] truncate">{m.name}</span>
+                            <RoleBadgeIcon role={m.role} size="xs" />
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -353,12 +383,19 @@ export function GameBoardView({ user, room, send, onLeave }: GameBoardViewProps)
               const palette = CARD_PALETTES[m.colorIndex % CARD_PALETTES.length];
               const isTurn = room.turnActorId === m.userId;
               const eliminated = m.lives <= 0;
+              const isOther = m.userId !== user.id;
               return (
-                <div
+                <button
                   key={m.userId}
-                  className={`rounded-xl bg-[#0a1326]/95 border-2 p-2.5 sm:p-3 flex flex-col items-center justify-between gap-1.5 sm:gap-2 transition-all ${palette.border} ${
+                  type="button"
+                  disabled={!isOther}
+                  onClick={() => isOther && setSelectedMember(m)}
+                  title={isOther ? `${m.name} melden` : undefined}
+                  className={`rounded-xl bg-[#0a1326]/95 border-2 p-2.5 sm:p-3 flex flex-col items-center justify-between gap-1.5 sm:gap-2 transition-all text-center ${palette.border} ${
                     isTurn ? `${palette.glow} -translate-y-0.5` : ''
-                  } ${eliminated ? 'opacity-45' : ''}`}
+                  } ${eliminated ? 'opacity-45' : ''} ${
+                    isOther ? 'hover:brightness-110 cursor-pointer' : 'cursor-default'
+                  }`}
                 >
                   <div className="w-full flex items-center justify-between gap-1">
                     <div className="flex items-center gap-0.5" title={`${m.lives}/${m.maxLives} Leben`}>
@@ -379,19 +416,20 @@ export function GameBoardView({ user, room, send, onLeave }: GameBoardViewProps)
                   </div>
 
                   <div className="flex flex-col items-center gap-1 py-0.5">
-                    <PlayerAvatar icon={m.avatarIcon} size="sm" />
+                    <PlayerAvatar src={m.avatarUrl} name={m.name} size="sm" />
                     <span className="font-display font-extrabold text-2xl sm:text-3xl text-white tabular-nums leading-none">
                       {m.score}
                     </span>
                   </div>
 
                   <div
-                    className={`w-full py-1 px-2 rounded-full text-center text-xs font-bold truncate ${palette.pill}`}
+                    className={`w-full py-1 px-2 rounded-full text-center text-xs font-bold inline-flex items-center justify-center gap-1 ${palette.pill}`}
                   >
-                    {m.name}
+                    <span className="truncate">{m.name}</span>
+                    <RoleBadgeIcon role={m.role} size="xs" className="text-white drop-shadow-none" />
                     {isTurn ? ' · DRAN' : ''}
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -400,6 +438,18 @@ export function GameBoardView({ user, room, send, onLeave }: GameBoardViewProps)
 
       {/* Active Question Popup */}
       <QuestionModal user={user} room={room} nowMs={nowMs} send={send} />
+
+      {/* Click-to-report modal */}
+      {selectedMember && (
+        <PlayerActionModal
+          member={selectedMember}
+          roomCode={room.code}
+          isHost={isHost}
+          isLobby={false}
+          onClose={() => setSelectedMember(null)}
+          onReported={(msg) => onToast?.(msg, 'success')}
+        />
+      )}
     </div>
   );
 }

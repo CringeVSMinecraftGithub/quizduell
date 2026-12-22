@@ -1,7 +1,6 @@
 import {
   POINT_VALUES,
   type ActiveQuestionState,
-  type AvatarIconId,
   type BoardCell,
   type CategoryRecord,
   type GameMode,
@@ -9,12 +8,14 @@ import {
   type PublicUser,
   type QuestionRecord,
   type QuestionVerdict,
+  type RoomBannedUser,
   type RoomMember,
   type RoomPhase,
   type RoomRankingEntry,
   type RoomSnapshot,
   type TeamId,
   type TeamState,
+  type UserRole,
 } from '../src/types';
 import { db } from './db';
 import { getStore } from './redis';
@@ -43,6 +44,8 @@ interface InternalQuestion {
   prompt: string;
   answer: string;
   acceptedAnswers: string[];
+  flagCode?: string;
+  imageUrl?: string;
 }
 
 interface StoredMember extends RoomMember {
@@ -66,6 +69,7 @@ interface StoredRoom {
     hostPlays: boolean;
   };
   members: StoredMember[];
+  bannedUsers?: RoomBannedUser[];
   teams: Record<TeamId, TeamState>;
   boardCategories: { id: string; name: string }[];
   boardQuestions: Record<string, InternalQuestion>;
@@ -129,14 +133,14 @@ function getActorAvatarNames(room: StoredRoom, actorId: string): string[] {
   return m ? [m.name] : [];
 }
 
-function getActorAvatarIcons(room: StoredRoom, actorId: string): AvatarIconId[] {
+function getActorAvatarUrls(room: StoredRoom, actorId: string): (string | null)[] {
   if (room.settings.mode === 'team') {
     return room.members
       .filter((m) => m.isPlaying && m.team === actorId)
-      .map((m) => m.avatarIcon ?? 'user');
+      .map((m) => m.avatarUrl ?? null);
   }
   const m = room.members.find((item) => item.userId === actorId);
-  return m ? [m.avatarIcon ?? 'user'] : [];
+  return m ? [m.avatarUrl ?? null] : [];
 }
 
 function getActorLives(room: StoredRoom, actorId: string): number {
@@ -236,7 +240,8 @@ function buildRankings(room: StoredRoom): RoomRankingEntry[] {
           lives: team.lives,
           maxLives: team.maxLives,
           memberNames: teamMembers.map((m) => m.name),
-          memberIcons: teamMembers.map((m) => m.avatarIcon ?? 'user'),
+          memberAvatarUrls: teamMembers.map((m) => m.avatarUrl ?? null),
+          memberRoles: teamMembers.map((m) => (m.role ?? 'user') as UserRole),
           team: id,
         };
       })
@@ -250,7 +255,8 @@ function buildRankings(room: StoredRoom): RoomRankingEntry[] {
       lives: m.lives,
       maxLives: m.maxLives,
       memberNames: [m.name],
-      memberIcons: [m.avatarIcon ?? 'user'],
+      memberAvatarUrls: [m.avatarUrl ?? null],
+      memberRoles: [(m.role ?? 'user') as UserRole],
       colorIndex: m.colorIndex,
     }))
     .sort((a, b) => b.score - a.score || b.lives - a.lives);
@@ -274,7 +280,8 @@ function getStartReadiness(
       return { allReady: false, reason: 'Maximal 4 Spieler pro Team erlaubt.' };
     }
   }
-  const notReady = playing.filter((m) => !m.ready);
+  // Host never has to ready up — only other playing members must be ready
+  const notReady = playing.filter((m) => m.userId !== room.hostUserId && !m.ready);
   if (notReady.length > 0) {
     return {
       allReady: false,
@@ -450,12 +457,14 @@ function buildSnapshotForUser(
       categoryName: aq.categoryName,
       points: aq.points,
       prompt: aq.prompt,
+      ...(aq.flagCode ? { flagCode: aq.flagCode } : {}),
+      ...(aq.imageUrl ? { imageUrl: aq.imageUrl } : {}),
       stage: aq.stage,
       originalActorId: aq.originalActorId,
       actorId: aq.actorId,
       actorLabel: aq.actorLabel,
       actorAvatarNames: aq.actorAvatarNames,
-      actorAvatarIcons: aq.actorAvatarIcons ?? getActorAvatarIcons(room, aq.actorId),
+      actorAvatarUrls: aq.actorAvatarUrls ?? getActorAvatarUrls(room, aq.actorId),
       isSteal: aq.isSteal,
       attemptedActorIds: [...aq.attemptedActorIds],
       deadlineMs: aq.deadlineMs,
@@ -480,13 +489,16 @@ function buildSnapshotForUser(
     phase: room.phase,
     hostUserId: room.hostUserId,
     hostName: host?.name ?? 'Host',
-    hostAvatarIcon: host?.avatarIcon ?? 'user',
+    hostRole: (host?.role ?? 'user') as UserRole,
+    hostAvatarUrl: host?.avatarUrl ?? null,
     settings: { ...room.settings, selectedCategoryIds: [...room.settings.selectedCategoryIds] },
     members: room.members.map(({ lastSeenMs, ...m }) => ({
       ...m,
-      avatarIcon: m.avatarIcon ?? 'user',
+      role: (m.role ?? 'user') as UserRole,
+      avatarUrl: m.avatarUrl ?? null,
       connected: nowMs - lastSeenMs < 20000,
     })),
+    bannedUsers: [...(room.bannedUsers ?? [])],
     teams: {
       red: { ...room.teams.red },
       blue: { ...room.teams.blue },
@@ -572,7 +584,8 @@ export const gameManager = {
           userId: user.id,
           name: user.name,
           username: user.username,
-          avatarIcon: user.avatarIcon ?? 'user',
+          role: user.role,
+          avatarUrl: user.avatarUrl ?? null,
           isHost: true,
           isPlaying: false,
           ready: false,
@@ -586,6 +599,7 @@ export const gameManager = {
           challengeAvailable: true,
         },
       ],
+      bannedUsers: [],
       teams: {
         red: createTeamState('red', 'Team Rot', 3),
         blue: createTeamState('blue', 'Team Blau', 3),
@@ -611,7 +625,10 @@ export const gameManager = {
 
     const member = room.members.find((m) => m.userId === user.id);
     if (!member) {
-      return { error: 'Du bist kein Mitglied dieses Raums.', status: 403 };
+      if ((room.bannedUsers ?? []).some((b) => b.userId === user.id)) {
+        return { error: 'Du wurdest aus diesem Raum gesperrt.', status: 403 };
+      }
+      return { error: 'Du bist kein Mitglied dieses Raums oder wurdest entfernt.', status: 403 };
     }
 
     const nowMs = Date.now();
@@ -635,6 +652,10 @@ export const gameManager = {
     const room = await loadRoom(code);
     if (!room) return { error: `Raum „${code}“ existiert nicht.`, status: 404 };
 
+    if ((room.bannedUsers ?? []).some((b) => b.userId === user.id)) {
+      return { error: 'Du wurdest vom Host aus diesem Raum gesperrt.', status: 403 };
+    }
+
     const nowMs = Date.now();
     advanceRoomTimers(room, nowMs);
 
@@ -643,7 +664,8 @@ export const gameManager = {
       existing.connected = true;
       existing.lastSeenMs = nowMs;
       existing.name = user.name;
-      existing.avatarIcon = user.avatarIcon ?? 'user';
+      existing.role = user.role;
+      existing.avatarUrl = user.avatarUrl ?? null;
       await saveRoom(room);
       await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
       const allCats = await db.listCategories();
@@ -661,7 +683,8 @@ export const gameManager = {
       userId: user.id,
       name: user.name,
       username: user.username,
-      avatarIcon: user.avatarIcon ?? 'user',
+      role: user.role,
+      avatarUrl: user.avatarUrl ?? null,
       isHost: false,
       isPlaying: true,
       ready: false,
@@ -755,8 +778,92 @@ export const gameManager = {
 
     switch (type) {
       case 'lobby:set_ready': {
-        if (room.phase !== 'lobby' || !member.isPlaying) break;
+        if (room.phase !== 'lobby' || !member.isPlaying || member.isHost) break;
         member.ready = Boolean(msg.ready);
+        break;
+      }
+
+      case 'lobby:kick_member': {
+        if (room.phase !== 'lobby') break;
+        if (room.hostUserId !== user.id) {
+          return { error: 'Nur der Host darf Spieler entfernen.', status: 403 };
+        }
+        const targetId =
+          typeof msg.targetUserId === 'string'
+            ? msg.targetUserId
+            : typeof msg.userId === 'string'
+              ? msg.userId
+              : '';
+        if (!targetId || targetId === user.id) {
+          return { error: 'Du kannst dich nicht selbst entfernen.', status: 400 };
+        }
+        const targetIdx = room.members.findIndex((m) => m.userId === targetId);
+        if (targetIdx === -1) {
+          return { error: 'Spieler ist nicht im Raum.', status: 404 };
+        }
+        const [removed] = room.members.splice(targetIdx, 1);
+        await getStore().del(userRoomKey(removed.userId));
+        if (room.members.length < 3 && room.settings.mode === 'team') {
+          room.settings.mode = 'ffa';
+          room.members.forEach((m) => {
+            m.team = null;
+          });
+        }
+        emitBanner(room, `${removed.name} wurde aus dem Raum entfernt.`, 'info');
+        break;
+      }
+
+      case 'lobby:ban_member': {
+        if (room.phase !== 'lobby') break;
+        if (room.hostUserId !== user.id) {
+          return { error: 'Nur der Host darf Spieler aus dem Raum sperren.', status: 403 };
+        }
+        const targetId =
+          typeof msg.targetUserId === 'string'
+            ? msg.targetUserId
+            : typeof msg.userId === 'string'
+              ? msg.userId
+              : '';
+        if (!targetId || targetId === user.id) {
+          return { error: 'Du kannst dich nicht selbst sperren.', status: 400 };
+        }
+        const targetIdx = room.members.findIndex((m) => m.userId === targetId);
+        if (targetIdx === -1) {
+          return { error: 'Spieler ist nicht im Raum.', status: 404 };
+        }
+        const [removed] = room.members.splice(targetIdx, 1);
+        room.bannedUsers = room.bannedUsers ?? [];
+        if (!room.bannedUsers.some((b) => b.userId === removed.userId)) {
+          room.bannedUsers.push({
+            userId: removed.userId,
+            name: removed.name,
+            username: removed.username,
+            bannedAt: new Date().toISOString(),
+          });
+        }
+        await getStore().del(userRoomKey(removed.userId));
+        if (room.members.length < 3 && room.settings.mode === 'team') {
+          room.settings.mode = 'ffa';
+          room.members.forEach((m) => {
+            m.team = null;
+          });
+        }
+        emitBanner(room, `${removed.name} wurde aus dem Raum gesperrt.`, 'error');
+        break;
+      }
+
+      case 'lobby:unban_member': {
+        if (room.hostUserId !== user.id) {
+          return { error: 'Nur der Host darf Sperren aufheben.', status: 403 };
+        }
+        const targetId =
+          typeof msg.targetUserId === 'string'
+            ? msg.targetUserId
+            : typeof msg.userId === 'string'
+              ? msg.userId
+              : '';
+        room.bannedUsers = (room.bannedUsers ?? []).filter((b) => b.userId !== targetId);
+        emitBanner(room, 'Raumsperre wurde aufgehoben.', 'info');
         break;
       }
 
@@ -875,6 +982,8 @@ export const gameManager = {
                 prompt: picked.prompt,
                 answer: picked.answer,
                 acceptedAnswers: picked.acceptedAnswers,
+                ...(picked.flagCode ? { flagCode: picked.flagCode } : {}),
+                ...(picked.imageUrl ? { imageUrl: picked.imageUrl } : {}),
               };
               room.board.push({
                 key,
@@ -936,12 +1045,14 @@ export const gameManager = {
           categoryName: q.categoryName,
           points: q.points,
           prompt: q.prompt,
+          ...(q.flagCode ? { flagCode: q.flagCode } : {}),
+          ...(q.imageUrl ? { imageUrl: q.imageUrl } : {}),
           stage: 'answering',
           originalActorId: actorId,
           actorId,
           actorLabel: getActorLabel(room, actorId),
           actorAvatarNames: getActorAvatarNames(room, actorId),
-          actorAvatarIcons: getActorAvatarIcons(room, actorId),
+          actorAvatarUrls: getActorAvatarUrls(room, actorId),
           isSteal: false,
           attemptedActorIds: [],
           deadlineMs: nowMs + room.settings.answerTimeSec * 1000,
@@ -1103,7 +1214,7 @@ export const gameManager = {
         aq.actorId = actorId;
         aq.actorLabel = getActorLabel(room, actorId);
         aq.actorAvatarNames = getActorAvatarNames(room, actorId);
-        aq.actorAvatarIcons = getActorAvatarIcons(room, actorId);
+        aq.actorAvatarUrls = getActorAvatarUrls(room, actorId);
         aq.isSteal = true;
         aq.lastSubmittedAnswer = null;
         aq.lastSubmittedByName = null;
@@ -1170,11 +1281,46 @@ export const gameManager = {
     if (!member) return;
 
     member.name = user.name;
-    member.avatarIcon = user.avatarIcon ?? 'user';
+    member.role = user.role;
+    member.avatarUrl = user.avatarUrl ?? null;
     if (room.activeQuestion) {
       room.activeQuestion.actorLabel = getActorLabel(room, room.activeQuestion.actorId);
       room.activeQuestion.actorAvatarNames = getActorAvatarNames(room, room.activeQuestion.actorId);
-      room.activeQuestion.actorAvatarIcons = getActorAvatarIcons(room, room.activeQuestion.actorId);
+      room.activeQuestion.actorAvatarUrls = getActorAvatarUrls(room, room.activeQuestion.actorId);
+    }
+    await saveRoom(room);
+  },
+
+  async forceRemoveBannedUser(userId: string): Promise<void> {
+    const store = getStore();
+    const code = await store.get<string>(userRoomKey(userId));
+    await store.del(userRoomKey(userId));
+    if (!code) return;
+    const room = await loadRoom(code);
+    if (!room) return;
+    const idx = room.members.findIndex((m) => m.userId === userId);
+    if (idx === -1) return;
+    const target = room.members[idx];
+    if (room.phase === 'lobby') {
+      room.members.splice(idx, 1);
+      if (room.members.length === 0) {
+        await store.del(roomKey(code));
+        return;
+      }
+      if (target.isHost) {
+        room.members[0].isHost = true;
+        room.hostUserId = room.members[0].userId;
+      }
+      if (room.members.length < 3 && room.settings.mode === 'team') {
+        room.settings.mode = 'ffa';
+        room.members.forEach((m) => {
+          m.team = null;
+        });
+      }
+      emitBanner(room, `${target.name} wurde gesperrt und entfernt.`, 'error');
+    } else {
+      target.connected = false;
+      target.lastSeenMs = 0;
     }
     await saveRoom(room);
   },

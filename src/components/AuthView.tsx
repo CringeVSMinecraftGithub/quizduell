@@ -6,10 +6,11 @@ import { QuizDuellLogo } from './QuizDuellLogo';
 
 interface AuthViewProps {
   hasAdmin: boolean;
-  onAuthenticated: (user: PublicUser, activeRoomCode: string | null) => void;
+  banNotice?: string | null;
+  onAuthenticated: (user: PublicUser, activeRoomCode: string | null, openReportCount?: number) => void;
 }
 
-export function AuthView({ hasAdmin, onAuthenticated }: AuthViewProps) {
+export function AuthView({ hasAdmin, banNotice, onAuthenticated }: AuthViewProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
@@ -23,7 +24,7 @@ export function AuthView({ hasAdmin, onAuthenticated }: AuthViewProps) {
     setSubmitting(true);
 
     if (mode === 'login') {
-      const res = await apiFetch<{ user: PublicUser; activeRoomCode: string | null }>('/api/auth/login', {
+      const res = await apiFetch<{ user: PublicUser; activeRoomCode: string | null; openReportCount?: number }>('/api/auth/login', {
         method: 'POST',
         body: JSON.stringify({ username, password }),
       });
@@ -32,9 +33,9 @@ export function AuthView({ hasAdmin, onAuthenticated }: AuthViewProps) {
         setError(res.error);
         return;
       }
-      onAuthenticated(res.data.user, res.data.activeRoomCode);
+      onAuthenticated(res.data.user, res.data.activeRoomCode, res.data.openReportCount ?? 0);
     } else {
-      const res = await apiFetch<{ user: PublicUser; activeRoomCode: string | null }>('/api/auth/register', {
+      const res = await apiFetch<{ user: PublicUser; activeRoomCode: string | null; openReportCount?: number }>('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify({ name, username, password }),
       });
@@ -43,7 +44,7 @@ export function AuthView({ hasAdmin, onAuthenticated }: AuthViewProps) {
         setError(res.error);
         return;
       }
-      onAuthenticated(res.data.user, res.data.activeRoomCode);
+      onAuthenticated(res.data.user, res.data.activeRoomCode, res.data.openReportCount ?? 0);
     }
   }
 
@@ -62,6 +63,11 @@ export function AuthView({ hasAdmin, onAuthenticated }: AuthViewProps) {
       </div>
 
       <div className="w-full max-w-md rounded-2xl bg-[#0b162c]/95 border border-sky-500/30 shadow-2xl p-5 sm:p-6 md:p-8 anim-modal-pop">
+        {banNotice && (
+          <div className="mb-4 rounded-xl bg-rose-950/90 border border-rose-400/70 px-4 py-3 text-sm text-rose-100 font-medium">
+            {banNotice}
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#060c1a] mb-6">
           <button
             type="button"
@@ -181,7 +187,7 @@ export function AuthView({ hasAdmin, onAuthenticated }: AuthViewProps) {
 
         <p className="mt-5 text-xs text-slate-400 text-center leading-relaxed">
           Du bleibst in diesem Browser automatisch angemeldet.
-          {!hasAdmin && ' Der allererste Account erhält automatisch Admin-Rechte.'}
+          {!hasAdmin && ' Der allererste Account erhält automatisch Manager-Rechte. Nur „Beolerger“ erhält Founder-Rechte.'}
         </p>
       </div>
     </div>

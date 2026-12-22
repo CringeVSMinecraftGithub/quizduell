@@ -8,12 +8,40 @@ export interface SeedCategorySpec {
     prompt: string;
     answer: string;
     acceptedAnswers: string[];
+    flagCode?: string;
+    imageUrl?: string;
   }[];
 }
 
-export const SEED_VERSION = '2';
+export const SEED_VERSION = '3';
 
 export const SEED_DATA: SeedCategorySpec[] = [
+  {
+    id: 'cat_flaggen',
+    name: 'Flaggen erraten',
+    questions: [
+      // 100 PTS – Einfach
+      { points: 100, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'de', answer: 'Deutschland', acceptedAnswers: ['Deutschland', 'BRD', 'Germany'] },
+      { points: 100, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'fr', answer: 'Frankreich', acceptedAnswers: ['Frankreich', 'France'] },
+      { points: 100, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'it', answer: 'Italien', acceptedAnswers: ['Italien', 'Italy'] },
+      { points: 100, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'jp', answer: 'Japan', acceptedAnswers: ['Japan', 'Nippon'] },
+      // 200 PTS – Mittel
+      { points: 200, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'br', answer: 'Brasilien', acceptedAnswers: ['Brasilien', 'Brazil'] },
+      { points: 200, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'ca', answer: 'Kanada', acceptedAnswers: ['Kanada', 'Canada'] },
+      { points: 200, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'au', answer: 'Australien', acceptedAnswers: ['Australien', 'Australia'] },
+      { points: 200, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'kr', answer: 'Südkorea', acceptedAnswers: ['Südkorea', 'Suedkorea', 'Korea', 'South Korea'] },
+      // 300 PTS – Schwer
+      { points: 300, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'hr', answer: 'Kroatien', acceptedAnswers: ['Kroatien', 'Croatia'] },
+      { points: 300, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'no', answer: 'Norwegen', acceptedAnswers: ['Norwegen', 'Norway'] },
+      { points: 300, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'ar', answer: 'Argentinien', acceptedAnswers: ['Argentinien', 'Argentina'] },
+      { points: 300, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'th', answer: 'Thailand', acceptedAnswers: ['Thailand'] },
+      // 500 PTS – Experte
+      { points: 500, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'kz', answer: 'Kasachstan', acceptedAnswers: ['Kasachstan', 'Kazakhstan'] },
+      { points: 500, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'bt', answer: 'Bhutan', acceptedAnswers: ['Bhutan'] },
+      { points: 500, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'sc', answer: 'Seychellen', acceptedAnswers: ['Seychellen', 'Seychelles'] },
+      { points: 500, prompt: 'Zu welchem Land gehört diese Flagge?', flagCode: 'ee', answer: 'Estland', acceptedAnswers: ['Estland', 'Estonia'] },
+    ],
+  },
   {
     id: 'cat_abkuerzungen',
     name: 'Abkürzungen',
@@ -204,6 +232,8 @@ export function buildSeedRecords(): { categories: CategoryRecord[]; questions: Q
         prompt: q.prompt,
         answer: q.answer,
         acceptedAnswers: q.acceptedAnswers,
+        ...(q.flagCode ? { flagCode: q.flagCode } : {}),
+        ...(q.imageUrl ? { imageUrl: q.imageUrl } : {}),
         createdAt: now,
       });
     });

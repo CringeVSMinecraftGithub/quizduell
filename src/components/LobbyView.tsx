@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  Ban,
   Check,
   Copy,
   Crown,
@@ -7,13 +8,16 @@ import {
   Heart,
   LogOut,
   Play,
+  ShieldCheck,
   Timer,
   Users,
+  UserX,
 } from 'lucide-react';
-import type { PublicUser, RoomSnapshot, TeamId } from '../types';
+import type { PublicUser, RoomMember, RoomSnapshot, TeamId } from '../types';
 import { apiFetch } from '../lib/api';
-import { PlayerAvatar } from '../lib/avatars';
+import { PlayerAvatar, RoleBadgeIcon } from '../lib/avatars';
 import { QuizDuellLogo } from './QuizDuellLogo';
+import { PlayerActionModal } from './PlayerActionModal';
 
 interface CategoryOption {
   id: string;
@@ -26,13 +30,15 @@ interface LobbyViewProps {
   room: RoomSnapshot;
   send: (msg: Record<string, unknown>) => void;
   onLeave: () => void;
+  onToast?: (msg: string, tone?: 'error' | 'success' | 'info') => void;
 }
 
-export function LobbyView({ user, room, send, onLeave }: LobbyViewProps) {
+export function LobbyView({ user, room, send, onLeave, onToast }: LobbyViewProps) {
   const isHost = room.hostUserId === user.id;
   const me = room.members.find((m) => m.userId === user.id);
   const [copied, setCopied] = useState(false);
   const [allCategories, setAllCategories] = useState<CategoryOption[]>([]);
+  const [selectedMember, setSelectedMember] = useState<RoomMember | null>(null);
 
   useEffect(() => {
     if (!isHost) return;
@@ -69,6 +75,11 @@ export function LobbyView({ user, room, send, onLeave }: LobbyViewProps) {
         selectedCategoryIds: [...current, catId],
       });
     }
+  }
+
+  function handleMemberClick(m: RoomMember) {
+    if (m.userId === user.id) return;
+    setSelectedMember(m);
   }
 
   const redMembers = room.members.filter((m) => m.isPlaying && m.team === 'red');
@@ -131,11 +142,11 @@ export function LobbyView({ user, room, send, onLeave }: LobbyViewProps) {
               </p>
             </div>
 
-            {me?.isPlaying && (
+            {me?.isPlaying && !me.isHost && (
               <button
                 type="button"
                 onClick={() => send({ type: 'lobby:set_ready', ready: !me.ready })}
-                className={`px-6 py-2.5 rounded-xl font-bold text-sm transition-all cursor-pointer whitespace-nowrap flex items-center gap-2 ${
+                className={`px-6 py-2.5 rounded-xl font-bold text-sm transition-all cursor-pointer whitespace-nowrap flex items-center gap-2 min-h-[44px] ${
                   me.ready
                     ? 'bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-300 shadow-[0_0_20px_rgba(16,185,129,0.35)]'
                     : 'bg-[#1a4380] hover:bg-[#2356a3] text-white border border-sky-400/70'
@@ -170,28 +181,70 @@ export function LobbyView({ user, room, send, onLeave }: LobbyViewProps) {
                       {list.length === 0 ? (
                         <p className="text-sm text-slate-500 py-6 text-center">Noch keine Spieler</p>
                       ) : (
-                        list.map((m) => (
-                          <div
-                            key={m.userId}
-                            className="flex items-center justify-between gap-2 rounded-xl bg-[#060c1a] border border-slate-800 px-3.5 py-2.5"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <PlayerAvatar icon={m.avatarIcon} size="xs" />
-                              <span className="font-medium text-white truncate flex items-center gap-1.5">
-                                {m.name}
-                                {m.userId === user.id ? ' (Du)' : ''}
-                                {m.isHost && <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
-                              </span>
-                            </div>
-                            <span
-                              className={`text-xs font-semibold whitespace-nowrap ${
-                                m.ready ? 'text-emerald-400' : 'text-slate-400'
+                        list.map((m) => {
+                          const isOther = m.userId !== user.id;
+                          return (
+                            <div
+                              key={m.userId}
+                              className={`flex items-center justify-between gap-2 rounded-xl bg-[#060c1a] border border-slate-800 px-3 py-2.5 transition-colors ${
+                                isOther ? 'hover:border-sky-500/50' : ''
                               }`}
                             >
-                              {m.ready ? 'Bereit' : 'Wartet'}
-                            </span>
-                          </div>
-                        ))
+                              <button
+                                type="button"
+                                disabled={!isOther}
+                                onClick={() => handleMemberClick(m)}
+                                className={`flex items-center gap-2.5 min-w-0 text-left ${
+                                  isOther ? 'cursor-pointer' : 'cursor-default'
+                                }`}
+                                title={isOther ? 'Aktionen / Melden' : undefined}
+                              >
+                                <PlayerAvatar src={m.avatarUrl} name={m.name} size="xs" />
+                                <span className="font-medium text-white truncate flex items-center gap-1.5">
+                                  <span className="truncate">{m.name}</span>
+                                  {m.userId === user.id ? ' (Du)' : ''}
+                                  <RoleBadgeIcon role={m.role} size="xs" />
+                                  {m.isHost && <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+                                </span>
+                              </button>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {isHost && isOther && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => send({ type: 'lobby:kick_member', userId: m.userId })}
+                                      className="p-1.5 rounded-lg text-amber-300 hover:bg-amber-950/70 cursor-pointer"
+                                      title="Aus Raum werfen"
+                                      aria-label={`${m.name} aus Raum werfen`}
+                                    >
+                                      <UserX className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => send({ type: 'lobby:ban_member', userId: m.userId })}
+                                      className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-950/70 cursor-pointer"
+                                      title="Aus Raum sperren"
+                                      aria-label={`${m.name} aus Raum sperren`}
+                                    >
+                                      <Ban className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
+                                )}
+                                <span
+                                  className={`text-xs font-semibold whitespace-nowrap ${
+                                    m.isHost
+                                      ? 'text-amber-300'
+                                      : m.ready
+                                        ? 'text-emerald-400'
+                                        : 'text-slate-400'
+                                  }`}
+                                >
+                                  {m.isHost ? 'Host' : m.ready ? 'Bereit' : 'Wartet'}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })
                       )}
                     </div>
                     {canJoin && (
@@ -230,36 +283,79 @@ export function LobbyView({ user, room, send, onLeave }: LobbyViewProps) {
                 ) : (
                   room.members
                     .filter((m) => m.isPlaying)
-                    .map((m) => (
-                      <div
-                        key={m.userId}
-                        className="flex items-center justify-between gap-3 py-3"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <PlayerAvatar icon={m.avatarIcon} size="sm" />
-                          <div className="min-w-0">
-                            <p className="font-semibold text-white truncate flex items-center gap-1.5">
-                              {m.name}
-                              {m.userId === user.id ? ' (Du)' : ''}
-                              {m.isHost && <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
-                            </p>
-                            <p className="text-xs text-slate-400 truncate">
-                              @{m.username}
-                              {m.isHost ? ' · Host & Spieler' : ''}
-                            </p>
+                    .map((m) => {
+                      const isOther = m.userId !== user.id;
+                      return (
+                        <div
+                          key={m.userId}
+                          className="flex items-center justify-between gap-3 py-3"
+                        >
+                          <button
+                            type="button"
+                            disabled={!isOther}
+                            onClick={() => handleMemberClick(m)}
+                            className={`flex items-center gap-3 min-w-0 text-left rounded-lg py-0.5 px-1 -ml-1 transition-colors ${
+                              isOther ? 'hover:bg-slate-800/60 cursor-pointer' : 'cursor-default'
+                            }`}
+                            title={isOther ? 'Aktionen / Melden' : undefined}
+                          >
+                            <PlayerAvatar src={m.avatarUrl} name={m.name} size="sm" />
+                            <div className="min-w-0">
+                              <p className="font-semibold text-white truncate flex items-center gap-1.5">
+                                <span className="truncate">{m.name}</span>
+                                {m.userId === user.id ? ' (Du)' : ''}
+                                <RoleBadgeIcon role={m.role} size="xs" />
+                                {m.isHost && <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+                              </p>
+                              <p className="text-xs text-slate-400 truncate">
+                                @{m.username}
+                                {m.isHost ? ' · Host & Spieler' : ''}
+                              </p>
+                            </div>
+                          </button>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {isHost && isOther && (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => send({ type: 'lobby:kick_member', userId: m.userId })}
+                                  className="p-1.5 rounded-lg bg-amber-950/60 border border-amber-500/40 text-amber-200 hover:bg-amber-900/80 cursor-pointer"
+                                  title="Aus Raum werfen"
+                                  aria-label={`${m.name} aus Raum werfen`}
+                                >
+                                  <UserX className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => send({ type: 'lobby:ban_member', userId: m.userId })}
+                                  className="p-1.5 rounded-lg bg-rose-950/70 border border-rose-500/50 text-rose-200 hover:bg-rose-900/80 cursor-pointer"
+                                  title="Aus Raum sperren"
+                                  aria-label={`${m.name} aus Raum sperren`}
+                                >
+                                  <Ban className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
+                            <span
+                              className={`text-xs sm:text-sm font-semibold whitespace-nowrap ${
+                                m.isHost
+                                  ? 'text-amber-300'
+                                  : m.ready
+                                    ? 'text-emerald-400'
+                                    : 'text-slate-400'
+                              }`}
+                            >
+                              {m.isHost ? 'Host' : m.ready ? 'Bereit' : 'Nicht bereit'}
+                            </span>
                           </div>
                         </div>
-                        <span
-                          className={`text-sm font-semibold whitespace-nowrap ${
-                            m.ready ? 'text-emerald-400' : 'text-slate-400'
-                          }`}
-                        >
-                          {m.ready ? 'Bereit' : 'Nicht bereit'}
-                        </span>
-                      </div>
-                    ))
+                      );
+                    })
                 )}
               </div>
+              <p className="mt-3 text-[11px] text-slate-500">
+                Tipp: Klicke auf einen anderen Spieler, um ihn zu melden.
+              </p>
             </div>
           )}
 
@@ -268,11 +364,50 @@ export function LobbyView({ user, room, send, onLeave }: LobbyViewProps) {
               <Eye className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="font-medium text-slate-200">Host / Zuschauer:</span>
               <div className="flex flex-wrap items-center gap-2.5">
-                {spectators.map((s) => (
-                  <span key={s.userId} className="inline-flex items-center gap-1.5 text-slate-200">
-                    <PlayerAvatar icon={s.avatarIcon} size="xs" />
-                    <span>{s.name}</span>
-                  </span>
+                {spectators.map((s) => {
+                  const isOther = s.userId !== user.id;
+                  return (
+                    <button
+                      key={s.userId}
+                      type="button"
+                      disabled={!isOther}
+                      onClick={() => handleMemberClick(s)}
+                      className={`inline-flex items-center gap-1.5 text-slate-200 rounded-full pr-2 py-0.5 transition-colors ${
+                        isOther ? 'hover:bg-slate-800/80 cursor-pointer' : 'cursor-default'
+                      }`}
+                    >
+                      <PlayerAvatar src={s.avatarUrl} name={s.name} size="xs" />
+                      <span>{s.name}</span>
+                      <RoleBadgeIcon role={s.role} size="xs" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {isHost && room.bannedUsers.length > 0 && (
+            <div className="rounded-xl bg-rose-950/35 border border-rose-500/40 p-4 space-y-2.5">
+              <h3 className="text-sm font-bold text-rose-200 flex items-center gap-2">
+                <Ban className="w-4 h-4 shrink-0" />
+                Gesperrte Spieler in diesem Raum ({room.bannedUsers.length})
+              </h3>
+              <div className="divide-y divide-rose-500/20">
+                {room.bannedUsers.map((b) => (
+                  <div key={b.userId} className="py-2 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-white truncate">{b.name}</p>
+                      <p className="text-xs text-rose-200/70 font-mono truncate">@{b.username}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => send({ type: 'lobby:unban_member', userId: b.userId })}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0b162c] border border-emerald-400/60 text-emerald-200 hover:bg-emerald-950/70 text-xs font-semibold cursor-pointer shrink-0"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      Entsperren
+                    </button>
+                  </div>
                 ))}
               </div>
             </div>
@@ -467,6 +602,19 @@ export function LobbyView({ user, room, send, onLeave }: LobbyViewProps) {
           </aside>
         )}
       </main>
+
+      {selectedMember && (
+        <PlayerActionModal
+          member={selectedMember}
+          roomCode={room.code}
+          isHost={isHost}
+          isLobby={true}
+          onClose={() => setSelectedMember(null)}
+          onKick={(userId) => send({ type: 'lobby:kick_member', userId })}
+          onBan={(userId) => send({ type: 'lobby:ban_member', userId })}
+          onReported={(msg) => onToast?.(msg, 'success')}
+        />
+      )}
     </div>
   );
 }

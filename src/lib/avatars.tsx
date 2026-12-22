@@ -1,89 +1,100 @@
-import {
-  Brain,
-  Coffee,
-  Compass,
-  Crown,
-  Flame,
-  Gamepad2,
-  Ghost,
-  Heart,
-  Music,
-  Rocket,
-  Shield,
-  Star,
-  Target,
-  Trophy,
-  User,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react';
-import type { AvatarIconId } from '../types';
-
-export interface AvatarOption {
-  id: AvatarIconId;
-  label: string;
-  icon: LucideIcon;
-  bgClass: string;
-  iconClass: string;
-}
-
-export const AVATAR_OPTIONS: AvatarOption[] = [
-  { id: 'user', label: 'Standard', icon: User, bgClass: 'bg-slate-800 border-slate-600', iconClass: 'text-slate-100' },
-  { id: 'zap', label: 'Blitz', icon: Zap, bgClass: 'bg-amber-950/90 border-amber-400/70', iconClass: 'text-amber-300' },
-  { id: 'crown', label: 'Krone', icon: Crown, bgClass: 'bg-yellow-950/90 border-yellow-400/70', iconClass: 'text-yellow-300' },
-  { id: 'flame', label: 'Flamme', icon: Flame, bgClass: 'bg-orange-950/90 border-orange-400/70', iconClass: 'text-orange-300' },
-  { id: 'star', label: 'Stern', icon: Star, bgClass: 'bg-sky-950/90 border-sky-400/70', iconClass: 'text-sky-300' },
-  { id: 'trophy', label: 'Pokal', icon: Trophy, bgClass: 'bg-amber-950/90 border-amber-300/70', iconClass: 'text-amber-200' },
-  { id: 'gamepad', label: 'Gaming', icon: Gamepad2, bgClass: 'bg-indigo-950/90 border-indigo-400/70', iconClass: 'text-indigo-300' },
-  { id: 'brain', label: 'Genie', icon: Brain, bgClass: 'bg-pink-950/90 border-pink-400/70', iconClass: 'text-pink-300' },
-  { id: 'music', label: 'Musik', icon: Music, bgClass: 'bg-violet-950/90 border-violet-400/70', iconClass: 'text-violet-300' },
-  { id: 'rocket', label: 'Rakete', icon: Rocket, bgClass: 'bg-rose-950/90 border-rose-400/70', iconClass: 'text-rose-300' },
-  { id: 'heart', label: 'Herz', icon: Heart, bgClass: 'bg-rose-950/90 border-rose-500/70', iconClass: 'text-rose-400' },
-  { id: 'shield', label: 'Schild', icon: Shield, bgClass: 'bg-emerald-950/90 border-emerald-400/70', iconClass: 'text-emerald-300' },
-  { id: 'target', label: 'Fokus', icon: Target, bgClass: 'bg-red-950/90 border-red-400/70', iconClass: 'text-red-300' },
-  { id: 'coffee', label: 'Kaffee', icon: Coffee, bgClass: 'bg-stone-900 border-amber-600/70', iconClass: 'text-amber-400' },
-  { id: 'ghost', label: 'Geist', icon: Ghost, bgClass: 'bg-cyan-950/90 border-cyan-400/70', iconClass: 'text-cyan-200' },
-  { id: 'compass', label: 'Kompass', icon: Compass, bgClass: 'bg-teal-950/90 border-teal-400/70', iconClass: 'text-teal-300' },
-];
-
-export function getAvatarOption(id?: string): AvatarOption {
-  return AVATAR_OPTIONS.find((opt) => opt.id === id) ?? AVATAR_OPTIONS[0];
-}
+import { useEffect, useState } from 'react';
+import { Hammer } from 'lucide-react';
+import type { UserRole } from '../types';
+import { isStaffRole, ROLE_BADGE_CLASSES, ROLE_LABELS } from './roles';
 
 interface PlayerAvatarProps {
-  icon?: AvatarIconId | string;
-  size?: 'xs' | 'sm' | 'md' | 'lg';
+  src?: string | null;
+  name?: string;
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
 }
 
-export function PlayerAvatar({ icon, size = 'md', className = '' }: PlayerAvatarProps) {
-  const opt = getAvatarOption(icon);
-  const Icon = opt.icon;
+function getInitials(name?: string): string {
+  const clean = (name ?? '').trim();
+  if (!clean) return '?';
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return clean.slice(0, 2).toUpperCase();
+}
+
+function isSafeAvatarSrc(src?: string | null): boolean {
+  if (!src) return false;
+  return src.startsWith('/api/avatars/') || src.startsWith('blob:') || /^data:image\/(png|jpeg|webp|gif);base64,/i.test(src);
+}
+
+export function PlayerAvatar({ src, name, size = 'md', className = '' }: PlayerAvatarProps) {
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [src]);
 
   const boxSize =
     size === 'xs'
-      ? 'w-7 h-7'
+      ? 'w-7 h-7 text-[10px]'
       : size === 'sm'
-        ? 'w-9 h-9'
+        ? 'w-9 h-9 text-xs'
         : size === 'lg'
-          ? 'w-14 h-14'
-          : 'w-11 h-11';
+          ? 'w-14 h-14 text-lg'
+          : size === 'xl'
+            ? 'w-20 h-20 text-2xl'
+            : 'w-11 h-11 text-sm';
 
-  const iconSize =
-    size === 'xs'
-      ? 'w-3.5 h-3.5'
-      : size === 'sm'
-        ? 'w-4 h-4'
-        : size === 'lg'
-          ? 'w-7 h-7'
-          : 'w-5 h-5';
+  const showImage = isSafeAvatarSrc(src) && !imgError;
 
   return (
     <div
-      className={`${boxSize} rounded-full border flex items-center justify-center shrink-0 shadow-inner ${opt.bgClass} ${className}`}
-      title={opt.label}
+      className={`${boxSize} rounded-full border border-sky-400/35 bg-[#122342] text-sky-100 font-bold flex items-center justify-center shrink-0 overflow-hidden shadow-inner select-none ${className}`}
+      title={name}
     >
-      <Icon className={`${iconSize} ${opt.iconClass}`} />
+      {showImage ? (
+        <img
+          src={src!}
+          alt={name ? `Profilbild von ${name}` : 'Profilbild'}
+          className="w-full h-full object-cover"
+          onError={() => setImgError(true)}
+        />
+      ) : (
+        <span>{getInitials(name)}</span>
+      )}
     </div>
+  );
+}
+
+interface RoleBadgeIconProps {
+  role?: UserRole;
+  size?: 'xs' | 'sm';
+  className?: string;
+}
+
+/**
+ * Red Banhammer icon displayed next to Founder / Manager / Admin / Moderator names.
+ */
+export function RoleBadgeIcon({ role, size = 'sm', className = '' }: RoleBadgeIconProps) {
+  if (!role || !isStaffRole(role)) return null;
+  const label = ROLE_LABELS[role];
+  const iconClass = size === 'xs' ? 'w-3.5 h-3.5' : 'w-4 h-4';
+  return (
+    <span
+      className={`inline-flex items-center justify-center shrink-0 text-rose-500 drop-shadow-[0_0_6px_rgba(244,63,94,0.65)] ${className}`}
+      title={label}
+      aria-label={label}
+    >
+      <Hammer className={`${iconClass} stroke-[2.5]`} />
+    </span>
+  );
+}
+
+export function RolePill({ role }: { role: UserRole }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold tracking-wide whitespace-nowrap ${ROLE_BADGE_CLASSES[role]}`}
+    >
+      {isStaffRole(role) && <Hammer className="w-3 h-3 text-rose-400 stroke-[2.5]" />}
+      {ROLE_LABELS[role]}
+    </span>
   );
 }

@@ -1,6 +1,6 @@
 import { Heart, LogOut, RotateCcw, Trophy } from 'lucide-react';
 import type { PublicUser, RoomSnapshot } from '../types';
-import { PlayerAvatar } from '../lib/avatars';
+import { PlayerAvatar, RoleBadgeIcon } from '../lib/avatars';
 import { QuizDuellLogo } from './QuizDuellLogo';
 
 interface GameOverViewProps {
@@ -52,17 +52,23 @@ export function GameOverView({ user, room, send, onLeave }: GameOverViewProps) {
                   {idx + 1}
                 </span>
                 <div className="flex -space-x-2 shrink-0">
-                  {(entry.memberIcons ?? []).slice(0, 4).map((icon, i) => (
+                  {(entry.memberAvatarUrls ?? []).slice(0, 4).map((url, i) => (
                     <PlayerAvatar
-                      key={`${entry.actorId}-ic-${i}`}
-                      icon={icon}
+                      key={`${entry.actorId}-av-${i}`}
+                      src={url}
+                      name={entry.memberNames[i]}
                       size="xs"
                       className="ring-2 ring-[#0b162c]"
                     />
                   ))}
                 </div>
                 <div className="min-w-0">
-                  <p className="font-bold text-white text-sm sm:text-base truncate">{entry.label}</p>
+                  <p className="font-bold text-white text-sm sm:text-base flex items-center gap-1.5 min-w-0">
+                    <span className="truncate">{entry.label}</span>
+                    {entry.memberNames.length === 1 && (
+                      <RoleBadgeIcon role={entry.memberRoles?.[0]} size="xs" />
+                    )}
+                  </p>
                   {entry.memberNames.length > 1 && (
                     <p className="text-xs text-slate-400 truncate">
                       {entry.memberNames.join(', ')}

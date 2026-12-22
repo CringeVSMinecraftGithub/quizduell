@@ -2,33 +2,55 @@ export type PointValue = 100 | 200 | 300 | 500;
 
 export const POINT_VALUES: PointValue[] = [100, 200, 300, 500];
 
-export const AVATAR_ICON_IDS = [
-  'user',
-  'zap',
-  'crown',
-  'flame',
-  'star',
-  'trophy',
-  'gamepad',
-  'brain',
-  'music',
-  'rocket',
-  'heart',
-  'shield',
-  'target',
-  'coffee',
-  'ghost',
-  'compass',
-] as const;
+export const USER_ROLES = ['founder', 'manager', 'admin', 'moderator', 'user'] as const;
+export type UserRole = (typeof USER_ROLES)[number];
 
-export type AvatarIconId = (typeof AVATAR_ICON_IDS)[number];
+export const REPORT_REASONS = ['Beleidigen', 'Cheaten', 'Trolling', 'Sonstiges'] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+export type ReportStatus = 'open' | 'dismissed' | 'warned' | 'temp_ban' | 'perm_ban';
+
+export type ReportDecision = 'dismiss' | 'warn' | 'temp_ban' | 'perm_ban';
+
+export interface UserWarning {
+  id: string;
+  reason: string;
+  issuedBy: string;
+  issuedAt: string;
+  acknowledged: boolean;
+}
 
 export interface PublicUser {
   id: string;
   name: string;
   username: string;
-  isAdmin: boolean;
-  avatarIcon: AvatarIconId;
+  role: UserRole;
+  isAdmin: boolean; // true for founder, manager, admin, moderator
+  avatarUrl: string | null;
+  warnings: UserWarning[];
+  bannedUntil: string | null;
+  permanentlyBanned: boolean;
+  banReason: string | null;
+  createdAt: string;
+}
+
+export interface ReportRecord {
+  id: string;
+  reporterUserId: string;
+  reporterName: string;
+  reporterUsername: string;
+  reportedUserId: string;
+  reportedName: string;
+  reportedUsername: string;
+  reportedRole: UserRole;
+  roomCode: string | null;
+  reason: ReportReason;
+  details: string;
+  status: ReportStatus;
+  resolutionNote: string | null;
+  resolvedByName: string | null;
+  resolvedByRole: UserRole | null;
+  resolvedAt: string | null;
   createdAt: string;
 }
 
@@ -46,6 +68,8 @@ export interface QuestionRecord {
   prompt: string;
   answer: string;
   acceptedAnswers: string[];
+  flagCode?: string; // 2-letter ISO code rendered via local flag-icons SVGs
+  imageUrl?: string; // optional https:// image URL
   createdAt: string;
 }
 
@@ -81,7 +105,8 @@ export interface RoomMember {
   userId: string;
   name: string;
   username: string;
-  avatarIcon: AvatarIconId;
+  role: UserRole;
+  avatarUrl: string | null;
   isHost: boolean;
   isPlaying: boolean;
   ready: boolean;
@@ -92,6 +117,13 @@ export interface RoomMember {
   lives: number;
   maxLives: number;
   challengeAvailable: boolean;
+}
+
+export interface RoomBannedUser {
+  userId: string;
+  name: string;
+  username: string;
+  bannedAt: string;
 }
 
 export interface TeamState {
@@ -119,12 +151,14 @@ export interface ActiveQuestionState {
   categoryName: string;
   points: PointValue;
   prompt: string;
+  flagCode?: string;
+  imageUrl?: string;
   stage: QuestionStage;
   originalActorId: string;   // userId in FFA, teamId ('red' | 'blue') in team mode
   actorId: string;           // currently answering/judged actorId
   actorLabel: string;
   actorAvatarNames: string[];
-  actorAvatarIcons: AvatarIconId[];
+  actorAvatarUrls: (string | null)[];
   isSteal: boolean;
   attemptedActorIds: string[];
   deadlineMs: number | null; // server timestamp (ms) when current timer expires
@@ -148,7 +182,8 @@ export interface RoomRankingEntry {
   lives: number;
   maxLives: number;
   memberNames: string[];
-  memberIcons: AvatarIconId[];
+  memberAvatarUrls: (string | null)[];
+  memberRoles: UserRole[];
   team?: TeamId;
   colorIndex?: number;
 }
@@ -158,9 +193,11 @@ export interface RoomSnapshot {
   phase: RoomPhase;
   hostUserId: string;
   hostName: string;
-  hostAvatarIcon: AvatarIconId;
+  hostRole: UserRole;
+  hostAvatarUrl: string | null;
   settings: RoomSettings;
   members: RoomMember[];
+  bannedUsers: RoomBannedUser[];
   teams: Record<TeamId, TeamState>;
   categories: { id: string; name: string }[];
   board: BoardCell[];

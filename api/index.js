@@ -1,23 +1,53 @@
 // src/types.ts
 var POINT_VALUES = [100, 200, 300, 500];
-var AVATAR_ICON_IDS = [
-  "user",
-  "zap",
-  "crown",
-  "flame",
-  "star",
-  "trophy",
-  "gamepad",
-  "brain",
-  "music",
-  "rocket",
-  "heart",
-  "shield",
-  "target",
-  "coffee",
-  "ghost",
-  "compass"
-];
+var USER_ROLES = ["founder", "manager", "admin", "moderator", "user"];
+var REPORT_REASONS = ["Beleidigen", "Cheaten", "Trolling", "Sonstiges"];
+
+// src/lib/roles.ts
+var FOUNDER_USERNAME_LOWER = "beolerger";
+var ROLE_RANK = {
+  user: 0,
+  moderator: 1,
+  admin: 2,
+  manager: 3,
+  founder: 4
+};
+function isValidUserRole(val) {
+  return typeof val === "string" && USER_ROLES.includes(val);
+}
+function resolveEffectiveRole(username, storedRole, legacyIsAdmin) {
+  if (username.toLowerCase() === FOUNDER_USERNAME_LOWER) return "founder";
+  if (isValidUserRole(storedRole) && storedRole !== "founder") return storedRole;
+  if (legacyIsAdmin) return "manager";
+  return "user";
+}
+function isStaffRole(role) {
+  return role !== "user";
+}
+function canViewModeration(role) {
+  return role === "founder" || role === "manager" || role === "admin" || role === "moderator";
+}
+function canManageAccounts(role) {
+  return role === "founder" || role === "manager" || role === "admin";
+}
+function canManageContent(role) {
+  return role === "founder" || role === "manager" || role === "admin";
+}
+function canAssignRoles(role) {
+  return role === "founder" || role === "manager";
+}
+function getAssignableRoles(actorRole) {
+  if (actorRole === "founder") return ["manager", "admin", "moderator", "user"];
+  if (actorRole === "manager") return ["admin", "moderator", "user"];
+  return [];
+}
+function canModerateTarget(actorRole, targetRole, targetUsername) {
+  if (targetUsername.toLowerCase() === FOUNDER_USERNAME_LOWER || targetRole === "founder") {
+    return false;
+  }
+  if (!canViewModeration(actorRole)) return false;
+  return ROLE_RANK[actorRole] > ROLE_RANK[targetRole];
+}
 
 // lib/redis.ts
 import { Redis } from "@upstash/redis";
@@ -148,8 +178,34 @@ function getStore() {
 }
 
 // lib/seed.ts
-var SEED_VERSION = "2";
+var SEED_VERSION = "3";
 var SEED_DATA = [
+  {
+    id: "cat_flaggen",
+    name: "Flaggen erraten",
+    questions: [
+      // 100 PTS – Einfach
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "de", answer: "Deutschland", acceptedAnswers: ["Deutschland", "BRD", "Germany"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "fr", answer: "Frankreich", acceptedAnswers: ["Frankreich", "France"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "it", answer: "Italien", acceptedAnswers: ["Italien", "Italy"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "jp", answer: "Japan", acceptedAnswers: ["Japan", "Nippon"] },
+      // 200 PTS – Mittel
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "br", answer: "Brasilien", acceptedAnswers: ["Brasilien", "Brazil"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ca", answer: "Kanada", acceptedAnswers: ["Kanada", "Canada"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "au", answer: "Australien", acceptedAnswers: ["Australien", "Australia"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "kr", answer: "S\xFCdkorea", acceptedAnswers: ["S\xFCdkorea", "Suedkorea", "Korea", "South Korea"] },
+      // 300 PTS – Schwer
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "hr", answer: "Kroatien", acceptedAnswers: ["Kroatien", "Croatia"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "no", answer: "Norwegen", acceptedAnswers: ["Norwegen", "Norway"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ar", answer: "Argentinien", acceptedAnswers: ["Argentinien", "Argentina"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "th", answer: "Thailand", acceptedAnswers: ["Thailand"] },
+      // 500 PTS – Experte
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "kz", answer: "Kasachstan", acceptedAnswers: ["Kasachstan", "Kazakhstan"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "bt", answer: "Bhutan", acceptedAnswers: ["Bhutan"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "sc", answer: "Seychellen", acceptedAnswers: ["Seychellen", "Seychelles"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ee", answer: "Estland", acceptedAnswers: ["Estland", "Estonia"] }
+    ]
+  },
   {
     id: "cat_abkuerzungen",
     name: "Abk\xFCrzungen",
@@ -338,6 +394,8 @@ function buildSeedRecords() {
         prompt: q.prompt,
         answer: q.answer,
         acceptedAnswers: q.acceptedAnswers,
+        ...q.flagCode ? { flagCode: q.flagCode } : {},
+        ...q.imageUrl ? { imageUrl: q.imageUrl } : {},
         createdAt: now
       });
     });
@@ -431,11 +489,13 @@ function sanitizeString(val, maxLen) {
 // lib/db.ts
 var KEY_USERS = "qd:users";
 var KEY_USERNAMES = "qd:usernames";
+var KEY_AVATARS = "qd:avatars";
+var KEY_REPORTS = "qd:reports";
 var KEY_CATEGORIES = "qd:categories";
 var KEY_QUESTIONS = "qd:questions";
 var KEY_SEEDED = "qd:seeded";
 var KEY_SEED_VERSION = "qd:seed_version";
-var KEY_ADMIN_CLAIMED = "qd:admin_claimed";
+var KEY_MANAGER_CLAIMED = "qd:admin_claimed";
 var sessionKey = (tokenHash) => `qd:session:${tokenHash}`;
 var SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 function parseRecord(raw) {
@@ -449,16 +509,46 @@ function parseRecord(raw) {
   }
   return raw;
 }
-function isValidAvatar(val) {
-  return typeof val === "string" && AVATAR_ICON_IDS.includes(val);
+function getActiveBanInfo(u) {
+  if (u.usernameLower === FOUNDER_USERNAME_LOWER) {
+    return { banned: false, permanent: false, until: null, reason: null };
+  }
+  if (u.permanentlyBanned) {
+    return {
+      banned: true,
+      permanent: true,
+      until: null,
+      reason: u.banReason ?? "Permanente Sperre durch das Moderationsteam."
+    };
+  }
+  if (u.bannedUntil) {
+    const untilMs = Date.parse(u.bannedUntil);
+    if (Number.isFinite(untilMs) && untilMs > Date.now()) {
+      return {
+        banned: true,
+        permanent: false,
+        until: u.bannedUntil,
+        reason: u.banReason ?? "Tempor\xE4re Sperre durch das Moderationsteam."
+      };
+    }
+  }
+  return { banned: false, permanent: false, until: null, reason: null };
 }
 function toPublicUser(u) {
+  const role = resolveEffectiveRole(u.username, u.role, u.isAdmin);
+  const ban = getActiveBanInfo(u);
+  const avatarVersion = u.avatarVersion ?? 0;
   return {
     id: u.id,
     name: u.name,
     username: u.username,
-    isAdmin: u.isAdmin,
-    avatarIcon: isValidAvatar(u.avatarIcon) ? u.avatarIcon : "user",
+    role,
+    isAdmin: isStaffRole(role),
+    avatarUrl: u.hasAvatar && avatarVersion > 0 ? `/api/avatars/${encodeURIComponent(u.id)}?v=${avatarVersion}` : null,
+    warnings: Array.isArray(u.warnings) ? u.warnings : [],
+    bannedUntil: ban.until,
+    permanentlyBanned: ban.permanent,
+    banReason: ban.banned ? ban.reason : null,
     createdAt: u.createdAt
   };
 }
@@ -503,16 +593,30 @@ var RedisDatabase = class {
       throw new Error("USERNAME_EXISTS");
     }
     const passwordHash = await hashPassword(password);
-    const claimedAdmin = await store.set(KEY_ADMIN_CLAIMED, "1", { nx: true });
-    const isAdmin = claimedAdmin === "OK";
+    let role = "user";
+    if (usernameLower === FOUNDER_USERNAME_LOWER) {
+      role = "founder";
+    } else {
+      const claimedFirst = await store.set(KEY_MANAGER_CLAIMED, "1", { nx: true });
+      if (claimedFirst === "OK") {
+        role = "manager";
+      }
+    }
     const user = {
       id: generateId("usr"),
       name,
       username,
       usernameLower,
       passwordHash,
-      isAdmin,
-      avatarIcon: "user",
+      role,
+      isAdmin: isStaffRole(role),
+      avatarVersion: 0,
+      hasAvatar: false,
+      warnings: [],
+      bannedUntil: null,
+      permanentlyBanned: false,
+      banReason: null,
+      sessionEpoch: 1,
       createdAt: (/* @__PURE__ */ new Date()).toISOString()
     };
     await store.hset(KEY_USERS, { [user.id]: user });
@@ -547,7 +651,7 @@ var RedisDatabase = class {
   }
   async hasAdminUser() {
     const users = await this.listStoredUsers();
-    return users.some((u) => u.isAdmin);
+    return users.some((u) => isStaffRole(resolveEffectiveRole(u.username, u.role, u.isAdmin)));
   }
   toPublic(u) {
     return toPublicUser(u);
@@ -557,12 +661,86 @@ var RedisDatabase = class {
     const user = await this.getUserById(userId);
     if (!user) return null;
     if (updates.name !== void 0) user.name = updates.name;
-    if (updates.avatarIcon !== void 0 && isValidAvatar(updates.avatarIcon)) {
-      user.avatarIcon = updates.avatarIcon;
-    }
     if (updates.newPassword) {
       user.passwordHash = await hashPassword(updates.newPassword);
     }
+    user.role = resolveEffectiveRole(user.username, user.role, user.isAdmin);
+    user.isAdmin = isStaffRole(user.role);
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return toPublicUser(user);
+  }
+  async setUserAvatar(userId, mime, base64) {
+    const store = getStore();
+    const user = await this.getUserById(userId);
+    if (!user) return null;
+    await store.hset(KEY_AVATARS, { [userId]: { mime, base64 } });
+    user.hasAvatar = true;
+    user.avatarVersion = (user.avatarVersion ?? 0) + 1;
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return toPublicUser(user);
+  }
+  async removeUserAvatar(userId) {
+    const store = getStore();
+    const user = await this.getUserById(userId);
+    if (!user) return null;
+    await store.hdel(KEY_AVATARS, userId);
+    user.hasAvatar = false;
+    user.avatarVersion = (user.avatarVersion ?? 0) + 1;
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return toPublicUser(user);
+  }
+  async getUserAvatar(userId) {
+    const store = getStore();
+    const raw = await store.hget(KEY_AVATARS, userId);
+    return parseRecord(raw);
+  }
+  async acknowledgeWarnings(userId) {
+    const store = getStore();
+    const user = await this.getUserById(userId);
+    if (!user) return null;
+    user.warnings = (user.warnings ?? []).map((w) => ({ ...w, acknowledged: true }));
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return toPublicUser(user);
+  }
+  async issueWarning(targetUserId, reason, issuedBy) {
+    const store = getStore();
+    const user = await this.getUserById(targetUserId);
+    if (!user) return null;
+    const warning = {
+      id: generateId("warn"),
+      reason,
+      issuedBy,
+      issuedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      acknowledged: false
+    };
+    user.warnings = [warning, ...user.warnings ?? []].slice(0, 20);
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return toPublicUser(user);
+  }
+  async applyBan(targetUserId, opts) {
+    const store = getStore();
+    const user = await this.getUserById(targetUserId);
+    if (!user || user.usernameLower === FOUNDER_USERNAME_LOWER) return null;
+    if (opts.permanent) {
+      user.permanentlyBanned = true;
+      user.bannedUntil = null;
+    } else {
+      const hours = Math.max(1, Math.min(24 * 365, opts.durationHours ?? 24));
+      user.permanentlyBanned = false;
+      user.bannedUntil = new Date(Date.now() + hours * 3600 * 1e3).toISOString();
+    }
+    user.banReason = opts.reason;
+    user.sessionEpoch = (user.sessionEpoch ?? 1) + 1;
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return toPublicUser(user);
+  }
+  async unbanUser(targetUserId) {
+    const store = getStore();
+    const user = await this.getUserById(targetUserId);
+    if (!user) return null;
+    user.permanentlyBanned = false;
+    user.bannedUntil = null;
+    user.banReason = null;
     await store.hset(KEY_USERS, { [user.id]: user });
     return toPublicUser(user);
   }
@@ -570,15 +748,24 @@ var RedisDatabase = class {
     const store = getStore();
     const user = await this.getUserById(targetUserId);
     if (!user) return { error: "NOT_FOUND" };
-    if (updates.isAdmin === false && user.isAdmin) {
-      const all = await this.listStoredUsers();
-      const adminCount = all.filter((u) => u.isAdmin).length;
-      if (adminCount <= 1) return { error: "LAST_ADMIN" };
-    }
     if (updates.name !== void 0) user.name = updates.name;
-    if (typeof updates.isAdmin === "boolean") user.isAdmin = updates.isAdmin;
+    if (updates.role !== void 0) {
+      if (user.usernameLower === FOUNDER_USERNAME_LOWER) {
+        user.role = "founder";
+      } else if (updates.role !== "founder") {
+        user.role = updates.role;
+      }
+      user.role = resolveEffectiveRole(user.username, user.role, user.isAdmin);
+      user.isAdmin = isStaffRole(user.role);
+    }
     if (updates.newPassword) {
       user.passwordHash = await hashPassword(updates.newPassword);
+      user.sessionEpoch = (user.sessionEpoch ?? 1) + 1;
+    }
+    if (updates.unban) {
+      user.permanentlyBanned = false;
+      user.bannedUntil = null;
+      user.banReason = null;
     }
     await store.hset(KEY_USERS, { [user.id]: user });
     return { user: toPublicUser(user) };
@@ -587,41 +774,124 @@ var RedisDatabase = class {
     const store = getStore();
     const user = await this.getUserById(targetUserId);
     if (!user) return { ok: false, error: "NOT_FOUND" };
-    if (user.isAdmin) {
-      const all = await this.listStoredUsers();
-      const adminCount = all.filter((u) => u.isAdmin).length;
-      if (adminCount <= 1) return { ok: false, error: "LAST_ADMIN" };
+    if (user.usernameLower === FOUNDER_USERNAME_LOWER) {
+      return { ok: false, error: "PROTECTED_FOUNDER" };
     }
     await Promise.all([
       store.hdel(KEY_USERS, user.id),
-      store.hdel(KEY_USERNAMES, user.usernameLower)
+      store.hdel(KEY_USERNAMES, user.usernameLower),
+      store.hdel(KEY_AVATARS, user.id)
     ]);
     return { ok: true };
   }
   // --- Sessions ---
   async createSession(rawToken, userId) {
     const store = getStore();
+    const user = await this.getUserById(userId);
     const tokenHash = hashSessionToken(rawToken);
     const session = {
       userId,
+      sessionEpoch: user?.sessionEpoch ?? 1,
       createdAt: (/* @__PURE__ */ new Date()).toISOString()
     };
     await store.set(sessionKey(tokenHash), session, { ex: SESSION_TTL_SECONDS });
   }
-  async getUserBySessionToken(rawToken) {
-    if (!rawToken) return null;
+  async getSessionState(rawToken) {
+    if (!rawToken) return { user: null };
     const store = getStore();
     const tokenHash = hashSessionToken(rawToken);
     const raw = await store.get(sessionKey(tokenHash));
     const session = parseRecord(raw);
-    if (!session?.userId) return null;
+    if (!session?.userId) return { user: null };
     const user = await this.getUserById(session.userId);
-    return user ? toPublicUser(user) : null;
+    if (!user) return { user: null };
+    const ban = getActiveBanInfo(user);
+    if (ban.banned) {
+      await store.del(sessionKey(tokenHash));
+      return { user: null, bannedInfo: { permanent: ban.permanent, until: ban.until, reason: ban.reason } };
+    }
+    const currentEpoch = user.sessionEpoch ?? 1;
+    if ((session.sessionEpoch ?? 1) !== currentEpoch) {
+      await store.del(sessionKey(tokenHash));
+      return { user: null };
+    }
+    return { user: toPublicUser(user) };
+  }
+  async getUserBySessionToken(rawToken) {
+    const state = await this.getSessionState(rawToken);
+    return state.user;
   }
   async deleteSession(rawToken) {
     if (!rawToken) return;
     const store = getStore();
     await store.del(sessionKey(hashSessionToken(rawToken)));
+  }
+  // --- Reports ---
+  async createReport(input) {
+    const store = getStore();
+    const report = {
+      id: generateId("rpt"),
+      reporterUserId: input.reporter.id,
+      reporterName: input.reporter.name,
+      reporterUsername: input.reporter.username,
+      reportedUserId: input.reported.id,
+      reportedName: input.reported.name,
+      reportedUsername: input.reported.username,
+      reportedRole: input.reported.role,
+      roomCode: input.roomCode,
+      reason: input.reason,
+      details: input.details,
+      status: "open",
+      resolutionNote: null,
+      resolvedByName: null,
+      resolvedByRole: null,
+      resolvedAt: null,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    await store.hset(KEY_REPORTS, { [report.id]: report });
+    return report;
+  }
+  async getReportById(id) {
+    const store = getStore();
+    const raw = await store.hget(KEY_REPORTS, id);
+    return parseRecord(raw);
+  }
+  async listReports() {
+    const store = getStore();
+    const all = await store.hgetall(KEY_REPORTS);
+    if (!all) return [];
+    const list = [];
+    for (const v of Object.values(all)) {
+      const parsed = parseRecord(v);
+      if (parsed) list.push(parsed);
+    }
+    return list.sort((a, b) => {
+      if (a.status === "open" && b.status !== "open") return -1;
+      if (a.status !== "open" && b.status === "open") return 1;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+  }
+  async countOpenReports() {
+    const all = await this.listReports();
+    return all.filter((r) => r.status === "open").length;
+  }
+  async markReportResolved(reportId, decision, resolver, note) {
+    const store = getStore();
+    const report = await this.getReportById(reportId);
+    if (!report) return null;
+    const statusMap = {
+      dismiss: "dismissed",
+      warn: "warned",
+      temp_ban: "temp_ban",
+      perm_ban: "perm_ban"
+    };
+    report.status = statusMap[decision];
+    report.resolutionNote = note || null;
+    report.resolvedByName = resolver.name;
+    report.resolvedByRole = resolver.role;
+    report.resolvedAt = (/* @__PURE__ */ new Date()).toISOString();
+    await store.hset(KEY_REPORTS, { [report.id]: report });
+    return report;
   }
   // --- Categories ---
   async listCategories() {
@@ -701,6 +971,8 @@ var RedisDatabase = class {
       prompt: input.prompt,
       answer: input.answer,
       acceptedAnswers: deduped,
+      ...input.flagCode ? { flagCode: input.flagCode } : {},
+      ...input.imageUrl ? { imageUrl: input.imageUrl } : {},
       createdAt: (/* @__PURE__ */ new Date()).toISOString()
     };
     await store.hset(KEY_QUESTIONS, { [q.id]: q });
@@ -723,6 +995,14 @@ var RedisDatabase = class {
       q.acceptedAnswers = Array.from(
         new Set([q.answer, ...input.acceptedAnswers].map((s) => s.trim()).filter(Boolean))
       );
+    }
+    if (input.flagCode !== void 0) {
+      if (input.flagCode) q.flagCode = input.flagCode;
+      else delete q.flagCode;
+    }
+    if (input.imageUrl !== void 0) {
+      if (input.imageUrl) q.imageUrl = input.imageUrl;
+      else delete q.imageUrl;
     }
     await store.hset(KEY_QUESTIONS, { [q.id]: q });
     return q;
@@ -795,12 +1075,12 @@ function getActorAvatarNames(room, actorId) {
   const m = room.members.find((item) => item.userId === actorId);
   return m ? [m.name] : [];
 }
-function getActorAvatarIcons(room, actorId) {
+function getActorAvatarUrls(room, actorId) {
   if (room.settings.mode === "team") {
-    return room.members.filter((m2) => m2.isPlaying && m2.team === actorId).map((m2) => m2.avatarIcon ?? "user");
+    return room.members.filter((m2) => m2.isPlaying && m2.team === actorId).map((m2) => m2.avatarUrl ?? null);
   }
   const m = room.members.find((item) => item.userId === actorId);
-  return m ? [m.avatarIcon ?? "user"] : [];
+  return m ? [m.avatarUrl ?? null] : [];
 }
 function getActorLives(room, actorId) {
   if (room.settings.mode === "team") {
@@ -885,7 +1165,8 @@ function buildRankings(room) {
         lives: team.lives,
         maxLives: team.maxLives,
         memberNames: teamMembers.map((m) => m.name),
-        memberIcons: teamMembers.map((m) => m.avatarIcon ?? "user"),
+        memberAvatarUrls: teamMembers.map((m) => m.avatarUrl ?? null),
+        memberRoles: teamMembers.map((m) => m.role ?? "user"),
         team: id
       };
     }).sort((a, b) => b.score - a.score || b.lives - a.lives);
@@ -897,7 +1178,8 @@ function buildRankings(room) {
     lives: m.lives,
     maxLives: m.maxLives,
     memberNames: [m.name],
-    memberIcons: [m.avatarIcon ?? "user"],
+    memberAvatarUrls: [m.avatarUrl ?? null],
+    memberRoles: [m.role ?? "user"],
     colorIndex: m.colorIndex
   })).sort((a, b) => b.score - a.score || b.lives - a.lives);
 }
@@ -916,7 +1198,7 @@ function getStartReadiness(room, allCats) {
       return { allReady: false, reason: "Maximal 4 Spieler pro Team erlaubt." };
     }
   }
-  const notReady = playing.filter((m) => !m.ready);
+  const notReady = playing.filter((m) => m.userId !== room.hostUserId && !m.ready);
   if (notReady.length > 0) {
     return {
       allReady: false,
@@ -1049,12 +1331,14 @@ function buildSnapshotForUser(room, viewerUserId, allCats, nowMs) {
       categoryName: aq.categoryName,
       points: aq.points,
       prompt: aq.prompt,
+      ...aq.flagCode ? { flagCode: aq.flagCode } : {},
+      ...aq.imageUrl ? { imageUrl: aq.imageUrl } : {},
       stage: aq.stage,
       originalActorId: aq.originalActorId,
       actorId: aq.actorId,
       actorLabel: aq.actorLabel,
       actorAvatarNames: aq.actorAvatarNames,
-      actorAvatarIcons: aq.actorAvatarIcons ?? getActorAvatarIcons(room, aq.actorId),
+      actorAvatarUrls: aq.actorAvatarUrls ?? getActorAvatarUrls(room, aq.actorId),
       isSteal: aq.isSteal,
       attemptedActorIds: [...aq.attemptedActorIds],
       deadlineMs: aq.deadlineMs,
@@ -1076,13 +1360,16 @@ function buildSnapshotForUser(room, viewerUserId, allCats, nowMs) {
     phase: room.phase,
     hostUserId: room.hostUserId,
     hostName: host?.name ?? "Host",
-    hostAvatarIcon: host?.avatarIcon ?? "user",
+    hostRole: host?.role ?? "user",
+    hostAvatarUrl: host?.avatarUrl ?? null,
     settings: { ...room.settings, selectedCategoryIds: [...room.settings.selectedCategoryIds] },
     members: room.members.map(({ lastSeenMs, ...m }) => ({
       ...m,
-      avatarIcon: m.avatarIcon ?? "user",
+      role: m.role ?? "user",
+      avatarUrl: m.avatarUrl ?? null,
       connected: nowMs - lastSeenMs < 2e4
     })),
+    bannedUsers: [...room.bannedUsers ?? []],
     teams: {
       red: { ...room.teams.red },
       blue: { ...room.teams.blue }
@@ -1155,7 +1442,8 @@ var gameManager = {
           userId: user.id,
           name: user.name,
           username: user.username,
-          avatarIcon: user.avatarIcon ?? "user",
+          role: user.role,
+          avatarUrl: user.avatarUrl ?? null,
           isHost: true,
           isPlaying: false,
           ready: false,
@@ -1169,6 +1457,7 @@ var gameManager = {
           challengeAvailable: true
         }
       ],
+      bannedUsers: [],
       teams: {
         red: createTeamState("red", "Team Rot", 3),
         blue: createTeamState("blue", "Team Blau", 3)
@@ -1191,7 +1480,10 @@ var gameManager = {
     if (!room) return { error: `Raum \u201E${code}\u201C existiert nicht.`, status: 404 };
     const member = room.members.find((m) => m.userId === user.id);
     if (!member) {
-      return { error: "Du bist kein Mitglied dieses Raums.", status: 403 };
+      if ((room.bannedUsers ?? []).some((b) => b.userId === user.id)) {
+        return { error: "Du wurdest aus diesem Raum gesperrt.", status: 403 };
+      }
+      return { error: "Du bist kein Mitglied dieses Raums oder wurdest entfernt.", status: 403 };
     }
     const nowMs = Date.now();
     let dirty = advanceRoomTimers(room, nowMs);
@@ -1210,6 +1502,9 @@ var gameManager = {
     const store = getStore();
     const room = await loadRoom(code);
     if (!room) return { error: `Raum \u201E${code}\u201C existiert nicht.`, status: 404 };
+    if ((room.bannedUsers ?? []).some((b) => b.userId === user.id)) {
+      return { error: "Du wurdest vom Host aus diesem Raum gesperrt.", status: 403 };
+    }
     const nowMs = Date.now();
     advanceRoomTimers(room, nowMs);
     const existing = room.members.find((m) => m.userId === user.id);
@@ -1217,7 +1512,8 @@ var gameManager = {
       existing.connected = true;
       existing.lastSeenMs = nowMs;
       existing.name = user.name;
-      existing.avatarIcon = user.avatarIcon ?? "user";
+      existing.role = user.role;
+      existing.avatarUrl = user.avatarUrl ?? null;
       await saveRoom(room);
       await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
       const allCats2 = await db.listCategories();
@@ -1233,7 +1529,8 @@ var gameManager = {
       userId: user.id,
       name: user.name,
       username: user.username,
-      avatarIcon: user.avatarIcon ?? "user",
+      role: user.role,
+      avatarUrl: user.avatarUrl ?? null,
       isHost: false,
       isPlaying: true,
       ready: false,
@@ -1310,8 +1607,74 @@ var gameManager = {
     const allCats = await db.listCategories();
     switch (type) {
       case "lobby:set_ready": {
-        if (room.phase !== "lobby" || !member.isPlaying) break;
+        if (room.phase !== "lobby" || !member.isPlaying || member.isHost) break;
         member.ready = Boolean(msg.ready);
+        break;
+      }
+      case "lobby:kick_member": {
+        if (room.phase !== "lobby") break;
+        if (room.hostUserId !== user.id) {
+          return { error: "Nur der Host darf Spieler entfernen.", status: 403 };
+        }
+        const targetId = typeof msg.targetUserId === "string" ? msg.targetUserId : typeof msg.userId === "string" ? msg.userId : "";
+        if (!targetId || targetId === user.id) {
+          return { error: "Du kannst dich nicht selbst entfernen.", status: 400 };
+        }
+        const targetIdx = room.members.findIndex((m) => m.userId === targetId);
+        if (targetIdx === -1) {
+          return { error: "Spieler ist nicht im Raum.", status: 404 };
+        }
+        const [removed] = room.members.splice(targetIdx, 1);
+        await getStore().del(userRoomKey(removed.userId));
+        if (room.members.length < 3 && room.settings.mode === "team") {
+          room.settings.mode = "ffa";
+          room.members.forEach((m) => {
+            m.team = null;
+          });
+        }
+        emitBanner(room, `${removed.name} wurde aus dem Raum entfernt.`, "info");
+        break;
+      }
+      case "lobby:ban_member": {
+        if (room.phase !== "lobby") break;
+        if (room.hostUserId !== user.id) {
+          return { error: "Nur der Host darf Spieler aus dem Raum sperren.", status: 403 };
+        }
+        const targetId = typeof msg.targetUserId === "string" ? msg.targetUserId : typeof msg.userId === "string" ? msg.userId : "";
+        if (!targetId || targetId === user.id) {
+          return { error: "Du kannst dich nicht selbst sperren.", status: 400 };
+        }
+        const targetIdx = room.members.findIndex((m) => m.userId === targetId);
+        if (targetIdx === -1) {
+          return { error: "Spieler ist nicht im Raum.", status: 404 };
+        }
+        const [removed] = room.members.splice(targetIdx, 1);
+        room.bannedUsers = room.bannedUsers ?? [];
+        if (!room.bannedUsers.some((b) => b.userId === removed.userId)) {
+          room.bannedUsers.push({
+            userId: removed.userId,
+            name: removed.name,
+            username: removed.username,
+            bannedAt: (/* @__PURE__ */ new Date()).toISOString()
+          });
+        }
+        await getStore().del(userRoomKey(removed.userId));
+        if (room.members.length < 3 && room.settings.mode === "team") {
+          room.settings.mode = "ffa";
+          room.members.forEach((m) => {
+            m.team = null;
+          });
+        }
+        emitBanner(room, `${removed.name} wurde aus dem Raum gesperrt.`, "error");
+        break;
+      }
+      case "lobby:unban_member": {
+        if (room.hostUserId !== user.id) {
+          return { error: "Nur der Host darf Sperren aufheben.", status: 403 };
+        }
+        const targetId = typeof msg.targetUserId === "string" ? msg.targetUserId : typeof msg.userId === "string" ? msg.userId : "";
+        room.bannedUsers = (room.bannedUsers ?? []).filter((b) => b.userId !== targetId);
+        emitBanner(room, "Raumsperre wurde aufgehoben.", "info");
         break;
       }
       case "lobby:set_team": {
@@ -1419,7 +1782,9 @@ var gameManager = {
                 points: pts,
                 prompt: picked.prompt,
                 answer: picked.answer,
-                acceptedAnswers: picked.acceptedAnswers
+                acceptedAnswers: picked.acceptedAnswers,
+                ...picked.flagCode ? { flagCode: picked.flagCode } : {},
+                ...picked.imageUrl ? { imageUrl: picked.imageUrl } : {}
               };
               room.board.push({
                 key,
@@ -1474,12 +1839,14 @@ var gameManager = {
           categoryName: q.categoryName,
           points: q.points,
           prompt: q.prompt,
+          ...q.flagCode ? { flagCode: q.flagCode } : {},
+          ...q.imageUrl ? { imageUrl: q.imageUrl } : {},
           stage: "answering",
           originalActorId: actorId,
           actorId,
           actorLabel: getActorLabel(room, actorId),
           actorAvatarNames: getActorAvatarNames(room, actorId),
-          actorAvatarIcons: getActorAvatarIcons(room, actorId),
+          actorAvatarUrls: getActorAvatarUrls(room, actorId),
           isSteal: false,
           attemptedActorIds: [],
           deadlineMs: nowMs + room.settings.answerTimeSec * 1e3,
@@ -1629,7 +1996,7 @@ var gameManager = {
         aq.actorId = actorId;
         aq.actorLabel = getActorLabel(room, actorId);
         aq.actorAvatarNames = getActorAvatarNames(room, actorId);
-        aq.actorAvatarIcons = getActorAvatarIcons(room, actorId);
+        aq.actorAvatarUrls = getActorAvatarUrls(room, actorId);
         aq.isSteal = true;
         aq.lastSubmittedAnswer = null;
         aq.lastSubmittedByName = null;
@@ -1689,11 +2056,45 @@ var gameManager = {
     const member = room.members.find((m) => m.userId === user.id);
     if (!member) return;
     member.name = user.name;
-    member.avatarIcon = user.avatarIcon ?? "user";
+    member.role = user.role;
+    member.avatarUrl = user.avatarUrl ?? null;
     if (room.activeQuestion) {
       room.activeQuestion.actorLabel = getActorLabel(room, room.activeQuestion.actorId);
       room.activeQuestion.actorAvatarNames = getActorAvatarNames(room, room.activeQuestion.actorId);
-      room.activeQuestion.actorAvatarIcons = getActorAvatarIcons(room, room.activeQuestion.actorId);
+      room.activeQuestion.actorAvatarUrls = getActorAvatarUrls(room, room.activeQuestion.actorId);
+    }
+    await saveRoom(room);
+  },
+  async forceRemoveBannedUser(userId) {
+    const store = getStore();
+    const code = await store.get(userRoomKey(userId));
+    await store.del(userRoomKey(userId));
+    if (!code) return;
+    const room = await loadRoom(code);
+    if (!room) return;
+    const idx = room.members.findIndex((m) => m.userId === userId);
+    if (idx === -1) return;
+    const target = room.members[idx];
+    if (room.phase === "lobby") {
+      room.members.splice(idx, 1);
+      if (room.members.length === 0) {
+        await store.del(roomKey(code));
+        return;
+      }
+      if (target.isHost) {
+        room.members[0].isHost = true;
+        room.hostUserId = room.members[0].userId;
+      }
+      if (room.members.length < 3 && room.settings.mode === "team") {
+        room.settings.mode = "ffa";
+        room.members.forEach((m) => {
+          m.team = null;
+        });
+      }
+      emitBanner(room, `${target.name} wurde gesperrt und entfernt.`, "error");
+    } else {
+      target.connected = false;
+      target.lastSeenMs = 0;
     }
     await saveRoom(room);
   }
@@ -1701,6 +2102,7 @@ var gameManager = {
 
 // server-api/index.ts
 var SESSION_COOKIE = "qd_session";
+var MAX_AVATAR_BYTES = 1572864;
 function sendJson(res, status, payload) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -1730,11 +2132,12 @@ function clearSessionCookie(res) {
     `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`
   );
 }
-async function readJsonBody(req) {
+async function readJsonBody(req, maxBytes = 512 * 1024) {
   if (req.body && typeof req.body === "object" && !Buffer.isBuffer(req.body)) {
     return req.body;
   }
   if (typeof req.body === "string") {
+    if (req.body.length > maxBytes) return {};
     try {
       return JSON.parse(req.body);
     } catch {
@@ -1746,7 +2149,9 @@ async function readJsonBody(req) {
   for await (const chunk of req) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buf.length;
-    if (total > 512 * 1024) break;
+    if (total > maxBytes) {
+      throw new Error("PAYLOAD_TOO_LARGE");
+    }
     chunks.push(buf);
   }
   const text = Buffer.concat(chunks).toString("utf8");
@@ -1772,11 +2177,28 @@ function checkCsrf(req) {
   }
   return false;
 }
+function formatBanMessage(ban) {
+  const reasonPart = ban.reason ? ` Grund: ${ban.reason}` : "";
+  if (ban.permanent) {
+    return `Dein Account wurde permanent gesperrt.${reasonPart}`;
+  }
+  if (ban.until) {
+    const formatted = new Date(ban.until).toLocaleString("de-DE", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+    return `Dein Account ist bis ${formatted} gesperrt.${reasonPart}`;
+  }
+  return `Dein Account ist gesperrt.${reasonPart}`;
+}
 async function getSession(req) {
   const cookies = parseCookieHeader(req.headers.cookie);
   const token = cookies[SESSION_COOKIE];
-  const user = await db.getUserBySessionToken(token);
-  return { user, token };
+  const state = await db.getSessionState(token);
+  return { user: state.user, token, bannedInfo: state.bannedInfo };
 }
 function parsePointValue(val) {
   const n = Number(val);
@@ -1792,6 +2214,56 @@ function parseAcceptedAnswers(raw) {
   }
   return [];
 }
+function sanitizeFlagCode(raw) {
+  if (typeof raw !== "string") return null;
+  const cleaned = raw.trim().toLowerCase();
+  return /^[a-z]{2}$/.test(cleaned) ? cleaned : null;
+}
+function sanitizeImageUrl(raw) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return null;
+    if (trimmed.length > 500) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+function validateAvatarDataUrl(dataUrl) {
+  if (typeof dataUrl !== "string") {
+    return { ok: false, error: "Bitte w\xE4hle eine g\xFCltige Bild- oder GIF-Datei aus." };
+  }
+  const match = dataUrl.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) {
+    return { ok: false, error: "Nur PNG, JPG, WebP oder GIF werden unterst\xFCtzt (kein SVG)." };
+  }
+  const declaredMime = match[1];
+  const base64 = match[2];
+  const buf = Buffer.from(base64, "base64");
+  if (buf.length < 12) {
+    return { ok: false, error: "Die ausgew\xE4hlte Datei ist besch\xE4digt." };
+  }
+  if (buf.length > MAX_AVATAR_BYTES) {
+    return { ok: false, error: "Das Bild oder GIF darf maximal 1,5 MB gro\xDF sein." };
+  }
+  let detectedMime = null;
+  if (buf[0] === 137 && buf[1] === 80 && buf[2] === 78 && buf[3] === 71 && buf[4] === 13 && buf[5] === 10 && buf[6] === 26 && buf[7] === 10) {
+    detectedMime = "image/png";
+  } else if (buf[0] === 255 && buf[1] === 216 && buf[2] === 255) {
+    detectedMime = "image/jpeg";
+  } else if (buf[0] === 71 && buf[1] === 73 && buf[2] === 70 && buf[3] === 56 && (buf[4] === 55 || buf[4] === 57) && buf[5] === 97) {
+    detectedMime = "image/gif";
+  } else if (buf[0] === 82 && buf[1] === 73 && buf[2] === 70 && buf[3] === 70 && buf[8] === 87 && buf[9] === 69 && buf[10] === 66 && buf[11] === 80) {
+    detectedMime = "image/webp";
+  }
+  if (!detectedMime || detectedMime !== declaredMime) {
+    return { ok: false, error: "Der Dateiinhalt entspricht keinem g\xFCltigen PNG-, JPG-, WebP- oder GIF-Bild." };
+  }
+  return { ok: true, mime: detectedMime, base64: buf.toString("base64") };
+}
 function normalizePathname(rawUrl) {
   const parsed = new URL(rawUrl ?? "/", "http://localhost");
   const rewrittenPath = parsed.searchParams.get("__path");
@@ -1803,19 +2275,57 @@ async function handler(req, res) {
   try {
     const method = (req.method ?? "GET").toUpperCase();
     const pathname = normalizePathname(req.url);
+    const avatarGetMatch = pathname.match(/^\/api\/avatars\/([^/]+)$/);
+    if (avatarGetMatch && method === "GET") {
+      const userId = decodeURIComponent(avatarGetMatch[1]);
+      if (!/^usr_[a-zA-Z0-9_-]{4,64}$/.test(userId)) {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
+      const avatar = await db.getUserAvatar(userId);
+      if (!avatar) {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
+      const buf = Buffer.from(avatar.base64, "base64");
+      res.statusCode = 200;
+      res.setHeader("Content-Type", avatar.mime);
+      res.setHeader("Content-Length", String(buf.length));
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Security-Policy", "default-src 'none'");
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      res.end(buf);
+      return;
+    }
     if (!checkCsrf(req)) {
       sendJson(res, 403, { error: "Ung\xFCltige Anfragequelle." });
       return;
     }
     if (pathname === "/api/auth/me" && method === "GET") {
       const hasAdmin = await db.hasAdminUser();
-      const { user: user2 } = await getSession(req);
-      if (!user2) {
-        sendJson(res, 200, { user: null, activeRoomCode: null, hasAdmin });
+      const { user: user2, bannedInfo: bannedInfo2 } = await getSession(req);
+      if (bannedInfo2) {
+        clearSessionCookie(res);
+        sendJson(res, 200, {
+          user: null,
+          activeRoomCode: null,
+          hasAdmin,
+          openReportCount: 0,
+          banNotice: formatBanMessage(bannedInfo2)
+        });
         return;
       }
-      const activeRoomCode = await gameManager.getUserActiveRoomCode(user2.id);
-      sendJson(res, 200, { user: user2, activeRoomCode, hasAdmin });
+      if (!user2) {
+        sendJson(res, 200, { user: null, activeRoomCode: null, hasAdmin, openReportCount: 0 });
+        return;
+      }
+      const [activeRoomCode, openReportCount] = await Promise.all([
+        gameManager.getUserActiveRoomCode(user2.id),
+        canViewModeration(user2.role) ? db.countOpenReports() : Promise.resolve(0)
+      ]);
+      sendJson(res, 200, { user: user2, activeRoomCode, hasAdmin, openReportCount });
       return;
     }
     if (pathname === "/api/auth/register" && method === "POST") {
@@ -1842,7 +2352,8 @@ async function handler(req, res) {
         const token = generateSessionToken();
         await db.createSession(token, user2.id);
         setSessionCookie(req, res, token);
-        sendJson(res, 201, { user: user2, activeRoomCode: null });
+        const openReportCount = canViewModeration(user2.role) ? await db.countOpenReports() : 0;
+        sendJson(res, 201, { user: user2, activeRoomCode: null, openReportCount });
       } catch (err) {
         if (err instanceof Error && err.message === "USERNAME_EXISTS") {
           sendJson(res, 409, { error: "Dieser Benutzername ist bereits vergeben." });
@@ -1865,12 +2376,20 @@ async function handler(req, res) {
         sendJson(res, 401, { error: "Benutzername oder Passwort falsch." });
         return;
       }
+      const ban = getActiveBanInfo(stored);
+      if (ban.banned) {
+        sendJson(res, 403, { error: formatBanMessage(ban) });
+        return;
+      }
       const token = generateSessionToken();
       await db.createSession(token, stored.id);
       setSessionCookie(req, res, token);
       const user2 = db.toPublic(stored);
-      const activeRoomCode = await gameManager.getUserActiveRoomCode(user2.id);
-      sendJson(res, 200, { user: user2, activeRoomCode });
+      const [activeRoomCode, openReportCount] = await Promise.all([
+        gameManager.getUserActiveRoomCode(user2.id),
+        canViewModeration(user2.role) ? db.countOpenReports() : Promise.resolve(0)
+      ]);
+      sendJson(res, 200, { user: user2, activeRoomCode, openReportCount });
       return;
     }
     if (pathname === "/api/auth/logout" && method === "POST") {
@@ -1880,7 +2399,12 @@ async function handler(req, res) {
       sendJson(res, 200, { ok: true });
       return;
     }
-    const { user } = await getSession(req);
+    const { user, bannedInfo } = await getSession(req);
+    if (bannedInfo) {
+      clearSessionCookie(res);
+      sendJson(res, 403, { error: formatBanMessage(bannedInfo), banned: true });
+      return;
+    }
     if (!user) {
       sendJson(res, 401, { error: "Bitte melde dich zuerst an." });
       return;
@@ -1897,13 +2421,6 @@ async function handler(req, res) {
           return;
         }
         updates.name = cleanName;
-      }
-      if (body.avatarIcon !== void 0) {
-        if (typeof body.avatarIcon !== "string" || !AVATAR_ICON_IDS.includes(body.avatarIcon)) {
-          sendJson(res, 400, { error: "Ung\xFCltiges Profil-Icon ausgew\xE4hlt." });
-          return;
-        }
-        updates.avatarIcon = body.avatarIcon;
       }
       if (newPassword) {
         if (newPassword.length < 6 || newPassword.length > 128) {
@@ -1928,6 +2445,84 @@ async function handler(req, res) {
       }
       await gameManager.syncMemberProfile(updated);
       sendJson(res, 200, { user: updated });
+      return;
+    }
+    if (pathname === "/api/account/avatar" && method === "POST") {
+      let body;
+      try {
+        body = await readJsonBody(req, 25e5);
+      } catch {
+        sendJson(res, 413, { error: "Das Bild oder GIF ist zu gro\xDF (maximal 1,5 MB)." });
+        return;
+      }
+      const validated = validateAvatarDataUrl(body.dataUrl);
+      if (!validated.ok) {
+        sendJson(res, 400, { error: validated.error });
+        return;
+      }
+      const updated = await db.setUserAvatar(user.id, validated.mime, validated.base64);
+      if (!updated) {
+        sendJson(res, 404, { error: "Account nicht gefunden." });
+        return;
+      }
+      await gameManager.syncMemberProfile(updated);
+      sendJson(res, 200, { user: updated });
+      return;
+    }
+    if (pathname === "/api/account/avatar" && method === "DELETE") {
+      const updated = await db.removeUserAvatar(user.id);
+      if (!updated) {
+        sendJson(res, 404, { error: "Account nicht gefunden." });
+        return;
+      }
+      await gameManager.syncMemberProfile(updated);
+      sendJson(res, 200, { user: updated });
+      return;
+    }
+    if (pathname === "/api/account/warnings/ack" && method === "POST") {
+      const updated = await db.acknowledgeWarnings(user.id);
+      if (!updated) {
+        sendJson(res, 404, { error: "Account nicht gefunden." });
+        return;
+      }
+      sendJson(res, 200, { user: updated });
+      return;
+    }
+    if (pathname === "/api/reports" && method === "POST") {
+      const body = await readJsonBody(req);
+      const reportedUserId = sanitizeString(body.reportedUserId, 64);
+      const reason = typeof body.reason === "string" ? body.reason : "";
+      const details = sanitizeString(body.details, 400);
+      const roomCode = typeof body.roomCode === "string" && /^\d{6}$/.test(body.roomCode) ? body.roomCode : null;
+      if (!reportedUserId || reportedUserId === user.id) {
+        sendJson(res, 400, { error: "Du kannst dich nicht selbst melden." });
+        return;
+      }
+      if (!REPORT_REASONS.includes(reason)) {
+        sendJson(res, 400, { error: "Bitte w\xE4hle einen g\xFCltigen Meldegrund." });
+        return;
+      }
+      if (reason === "Sonstiges" && details.length < 3) {
+        sendJson(res, 400, { error: "Bitte gib bei \u201ESonstiges\u201C eine kurze Begr\xFCndung ein." });
+        return;
+      }
+      const targetStored = await db.getUserById(reportedUserId);
+      if (!targetStored) {
+        sendJson(res, 404, { error: "Der gemeldete Spieler wurde nicht gefunden." });
+        return;
+      }
+      if (targetStored.usernameLower === FOUNDER_USERNAME_LOWER) {
+        sendJson(res, 400, { error: "Der Founder kann nicht gemeldet werden." });
+        return;
+      }
+      const report = await db.createReport({
+        reporter: user,
+        reported: db.toPublic(targetStored),
+        roomCode,
+        reason,
+        details
+      });
+      sendJson(res, 201, { report });
       return;
     }
     if (pathname === "/api/categories" && method === "GET") {
@@ -1990,25 +2585,143 @@ async function handler(req, res) {
       return;
     }
     if (pathname.startsWith("/api/admin")) {
-      if (!user.isAdmin) {
-        sendJson(res, 403, { error: "Admin-Rechte erforderlich." });
+      if (!canViewModeration(user.role)) {
+        sendJson(res, 403, { error: "Moderator- oder Admin-Rechte erforderlich." });
         return;
       }
       if (pathname === "/api/admin/overview" && method === "GET") {
-        const [users, categories, questions] = await Promise.all([
-          db.listPublicUsers(),
-          db.listCategories(),
-          db.listQuestions()
-        ]);
-        sendJson(res, 200, { users, categories, questions });
+        const reports = await db.listReports();
+        const openReportCount = reports.filter((r) => r.status === "open").length;
+        if (canManageAccounts(user.role)) {
+          const [users, categories, questions] = await Promise.all([
+            db.listPublicUsers(),
+            db.listCategories(),
+            db.listQuestions()
+          ]);
+          sendJson(res, 200, { users, categories, questions, reports, openReportCount });
+        } else {
+          sendJson(res, 200, { users: [], categories: [], questions: [], reports, openReportCount });
+        }
+        return;
+      }
+      if (pathname === "/api/admin/reports" && method === "GET") {
+        const reports = await db.listReports();
+        sendJson(res, 200, {
+          reports,
+          openReportCount: reports.filter((r) => r.status === "open").length
+        });
+        return;
+      }
+      const reportResolveMatch = pathname.match(/^\/api\/admin\/reports\/([^/]+)\/resolve$/);
+      if (reportResolveMatch && method === "POST") {
+        const reportId = sanitizeString(reportResolveMatch[1], 64);
+        const body = await readJsonBody(req);
+        const decision = typeof body.decision === "string" ? body.decision : null;
+        const note = sanitizeString(body.note, 300);
+        const durationHoursRaw = Number(body.durationHours);
+        if (!decision || !["dismiss", "warn", "temp_ban", "perm_ban"].includes(decision)) {
+          sendJson(res, 400, { error: "Ung\xFCltige Entscheidung." });
+          return;
+        }
+        const report = await db.getReportById(reportId);
+        if (!report) {
+          sendJson(res, 404, { error: "Meldung nicht gefunden." });
+          return;
+        }
+        if (report.status !== "open") {
+          sendJson(res, 409, { error: "Diese Meldung wurde bereits bearbeitet." });
+          return;
+        }
+        if (decision !== "dismiss") {
+          const targetStored = await db.getUserById(report.reportedUserId);
+          if (targetStored) {
+            const targetPub = db.toPublic(targetStored);
+            if (!canModerateTarget(user.role, targetPub.role, targetPub.username)) {
+              sendJson(res, 403, {
+                error: "Deine Rolle hat keine Berechtigung, diesen Account zu sanktionieren."
+              });
+              return;
+            }
+            const reasonText = note || `${report.reason}${report.details ? `: ${report.details}` : ""}`;
+            if (decision === "warn") {
+              await db.issueWarning(targetPub.id, reasonText, `${user.name} (${user.role})`);
+            } else if (decision === "temp_ban") {
+              const durationHours = Number.isFinite(durationHoursRaw) && durationHoursRaw >= 1 ? Math.min(24 * 365, Math.round(durationHoursRaw)) : 24;
+              await db.applyBan(targetPub.id, {
+                permanent: false,
+                durationHours,
+                reason: reasonText
+              });
+              await gameManager.forceRemoveBannedUser(targetPub.id);
+            } else if (decision === "perm_ban") {
+              await db.applyBan(targetPub.id, {
+                permanent: true,
+                reason: reasonText
+              });
+              await gameManager.forceRemoveBannedUser(targetPub.id);
+            }
+          }
+        }
+        const resolved = await db.markReportResolved(reportId, decision, user, note);
+        const openReportCount = await db.countOpenReports();
+        sendJson(res, 200, { report: resolved, openReportCount });
+        return;
+      }
+      if (!canManageAccounts(user.role) && !canManageContent(user.role)) {
+        sendJson(res, 403, { error: "F\xFCr diesen Bereich sind Admin-Rechte erforderlich." });
         return;
       }
       const adminUserMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)$/);
       if (adminUserMatch) {
         const id = sanitizeString(adminUserMatch[1], 64);
+        const targetStored = await db.getUserById(id);
+        if (!targetStored) {
+          sendJson(res, 404, { error: "Account nicht gefunden." });
+          return;
+        }
+        const targetPub = db.toPublic(targetStored);
         if (method === "PATCH") {
           const body = await readJsonBody(req);
           const updates = {};
+          if (targetPub.username.toLowerCase() === FOUNDER_USERNAME_LOWER && user.role !== "founder") {
+            sendJson(res, 403, { error: "Der Founder-Account kann nicht ver\xE4ndert werden." });
+            return;
+          }
+          if (body.role !== void 0) {
+            if (!canAssignRoles(user.role)) {
+              sendJson(res, 403, {
+                error: "Nur Founder und Manager d\xFCrfen Rollen vergeben oder entziehen."
+              });
+              return;
+            }
+            if (!isValidUserRole(body.role)) {
+              sendJson(res, 400, { error: "Ung\xFCltige Rolle." });
+              return;
+            }
+            if (targetPub.username.toLowerCase() === FOUNDER_USERNAME_LOWER) {
+              sendJson(res, 403, { error: "Die Founder-Rolle von Beolerger kann nicht ge\xE4ndert werden." });
+              return;
+            }
+            const allowed = getAssignableRoles(user.role);
+            if (!allowed.includes(body.role)) {
+              sendJson(res, 403, { error: "Du darfst diese Rolle nicht vergeben." });
+              return;
+            }
+            if (!canModerateTarget(user.role, targetPub.role, targetPub.username)) {
+              sendJson(res, 403, { error: "Du darfst die Rolle dieses Accounts nicht \xE4ndern." });
+              return;
+            }
+            updates.role = body.role;
+          }
+          const hasOtherMutation = body.name !== void 0 || typeof body.newPassword === "string" && body.newPassword.length > 0 || body.unban === true || body.warnReason !== void 0 || body.banMode !== void 0;
+          if (hasOtherMutation && targetPub.id !== user.id) {
+            if (!canModerateTarget(user.role, targetPub.role, targetPub.username)) {
+              sendJson(res, 403, {
+                error: "Deine Rolle hat keine Berechtigung, diesen Account zu bearbeiten."
+              });
+              return;
+            }
+          }
           if (body.name !== void 0) {
             const cleanName = sanitizeString(body.name, 40);
             if (cleanName.length < 2) {
@@ -2017,7 +2730,6 @@ async function handler(req, res) {
             }
             updates.name = cleanName;
           }
-          if (typeof body.isAdmin === "boolean") updates.isAdmin = body.isAdmin;
           if (typeof body.newPassword === "string" && body.newPassword.length > 0) {
             if (body.newPassword.length < 6 || body.newPassword.length > 128) {
               sendJson(res, 400, { error: "Passwort muss 6\u2013128 Zeichen lang sein." });
@@ -2025,16 +2737,41 @@ async function handler(req, res) {
             }
             updates.newPassword = body.newPassword;
           }
-          const result = await db.adminUpdateUser(id, updates);
-          if (result.error === "NOT_FOUND") {
-            sendJson(res, 404, { error: "Account nicht gefunden." });
-            return;
+          if (body.unban === true) {
+            updates.unban = true;
           }
-          if (result.error === "LAST_ADMIN") {
-            sendJson(res, 400, { error: "Der letzte Admin kann nicht herabgestuft werden." });
-            return;
+          let updatedUser = targetPub;
+          if (Object.keys(updates).length > 0) {
+            const result = await db.adminUpdateUser(id, updates);
+            if (!result.user) {
+              sendJson(res, 404, { error: "Account nicht gefunden." });
+              return;
+            }
+            updatedUser = result.user;
+            await gameManager.syncMemberProfile(updatedUser);
           }
-          sendJson(res, 200, { user: result.user });
+          if (typeof body.warnReason === "string" && body.warnReason.trim().length > 0) {
+            const warned = await db.issueWarning(
+              id,
+              sanitizeString(body.warnReason, 300),
+              `${user.name} (${user.role})`
+            );
+            if (warned) updatedUser = warned;
+          }
+          if (body.banMode === "temp" || body.banMode === "perm") {
+            const banReason = sanitizeString(body.banReason, 300) || "Sperre durch Administration.";
+            const durationHours = Number(body.durationHours);
+            const banned = await db.applyBan(id, {
+              permanent: body.banMode === "perm",
+              durationHours: Number.isFinite(durationHours) ? durationHours : 24,
+              reason: banReason
+            });
+            if (banned) {
+              updatedUser = banned;
+              await gameManager.forceRemoveBannedUser(id);
+            }
+          }
+          sendJson(res, 200, { user: updatedUser });
           return;
         }
         if (method === "DELETE") {
@@ -2042,13 +2779,16 @@ async function handler(req, res) {
             sendJson(res, 400, { error: "Du kannst deinen eigenen Account hier nicht l\xF6schen." });
             return;
           }
-          const result = await db.deleteUser(id);
-          if (!result.ok) {
-            sendJson(res, result.error === "LAST_ADMIN" ? 400 : 404, {
-              error: result.error === "LAST_ADMIN" ? "Der letzte Admin kann nicht gel\xF6scht werden." : "Account nicht gefunden."
-            });
+          if (!canModerateTarget(user.role, targetPub.role, targetPub.username)) {
+            sendJson(res, 403, { error: "Du darfst diesen Account nicht l\xF6schen." });
             return;
           }
+          const result = await db.deleteUser(id);
+          if (!result.ok) {
+            sendJson(res, 400, { error: "Account konnte nicht gel\xF6scht werden." });
+            return;
+          }
+          await gameManager.forceRemoveBannedUser(id);
           sendJson(res, 200, { ok: true });
           return;
         }
@@ -2099,6 +2839,16 @@ async function handler(req, res) {
         const prompt = sanitizeString(body.prompt, 320);
         const answer = sanitizeString(body.answer, 120);
         const acceptedAnswers = parseAcceptedAnswers(body.acceptedAnswers);
+        const flagCode = sanitizeFlagCode(body.flagCode);
+        const imageUrl = sanitizeImageUrl(body.imageUrl);
+        if (body.flagCode && !flagCode) {
+          sendJson(res, 400, { error: "L\xE4ndercode muss aus genau 2 Buchstaben bestehen (z. B. de, fr, jp)." });
+          return;
+        }
+        if (body.imageUrl && !imageUrl) {
+          sendJson(res, 400, { error: "Bild-URL muss eine g\xFCltige https:// Adresse sein." });
+          return;
+        }
         if (!categoryId || !points || prompt.length < 4 || !answer) {
           sendJson(res, 400, {
             error: "Bitte Kategorie, Punkte (100/200/300/500), Frage und richtige Antwort ausf\xFCllen."
@@ -2110,7 +2860,9 @@ async function handler(req, res) {
           points,
           prompt,
           answer,
-          acceptedAnswers
+          acceptedAnswers,
+          ...flagCode ? { flagCode } : {},
+          ...imageUrl ? { imageUrl } : {}
         });
         if (!question) {
           sendJson(res, 404, { error: "Kategorie wurde nicht gefunden." });
@@ -2152,6 +2904,30 @@ async function handler(req, res) {
           }
           if (body.acceptedAnswers !== void 0) {
             updates.acceptedAnswers = parseAcceptedAnswers(body.acceptedAnswers);
+          }
+          if (body.flagCode !== void 0) {
+            if (typeof body.flagCode === "string" && body.flagCode.trim()) {
+              const fc = sanitizeFlagCode(body.flagCode);
+              if (!fc) {
+                sendJson(res, 400, { error: "L\xE4ndercode muss aus genau 2 Buchstaben bestehen (z. B. de)." });
+                return;
+              }
+              updates.flagCode = fc;
+            } else {
+              updates.flagCode = null;
+            }
+          }
+          if (body.imageUrl !== void 0) {
+            if (typeof body.imageUrl === "string" && body.imageUrl.trim()) {
+              const iu = sanitizeImageUrl(body.imageUrl);
+              if (!iu) {
+                sendJson(res, 400, { error: "Bild-URL muss eine g\xFCltige https:// Adresse sein." });
+                return;
+              }
+              updates.imageUrl = iu;
+            } else {
+              updates.imageUrl = null;
+            }
           }
           const question = await db.updateQuestion(id, updates);
           if (!question) {

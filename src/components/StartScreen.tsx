@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowRight, LogOut, Plus, Settings, Shield } from 'lucide-react';
+import { ArrowRight, LogOut, Plus, Settings } from 'lucide-react';
 import type { PublicUser } from '../types';
 import { apiFetch } from '../lib/api';
-import { PlayerAvatar } from '../lib/avatars';
+import { canViewModeration } from '../lib/roles';
+import { PlayerAvatar, RoleBadgeIcon } from '../lib/avatars';
 import { QuizDuellLogo } from './QuizDuellLogo';
 
 interface StartScreenProps {
   user: PublicUser;
   activeRoomCode: string | null;
+  openReportCount?: number;
   onEnterRoom: (code: string) => void;
   onOpenSettings: () => void;
   onLogout: () => void;
@@ -16,6 +18,7 @@ interface StartScreenProps {
 export function StartScreen({
   user,
   activeRoomCode,
+  openReportCount = 0,
   onEnterRoom,
   onOpenSettings,
   onLogout,
@@ -65,12 +68,23 @@ export function StartScreen({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="flex items-center gap-2 pl-1.5 pr-3 sm:pr-3.5 py-1.5 rounded-full bg-[#0d1a33] border border-slate-700/80 hover:border-sky-400/70 text-sm font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
+            className="relative flex items-center gap-2 pl-1.5 pr-3 sm:pr-3.5 py-1.5 rounded-full bg-[#0d1a33] border border-slate-700/80 hover:border-sky-400/70 text-sm font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
             title="Profil & Einstellungen"
           >
-            <PlayerAvatar icon={user.avatarIcon} size="xs" />
+            <PlayerAvatar src={user.avatarUrl} name={user.name} size="xs" />
             <span className="hidden sm:inline max-w-[130px] truncate">{user.name}</span>
-            {user.isAdmin ? <Shield className="w-3.5 h-3.5 text-rose-400 shrink-0" /> : <Settings className="w-3.5 h-3.5 text-sky-300 shrink-0" />}
+            <RoleBadgeIcon role={user.role} size="xs" />
+            {!canViewModeration(user.role) && (
+              <Settings className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+            )}
+            {canViewModeration(user.role) && openReportCount > 0 && (
+              <span
+                className="ml-0.5 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-bold tabular-nums shadow-[0_0_10px_rgba(244,63,94,0.65)]"
+                title={`${openReportCount} offene Beschwerde(n)`}
+              >
+                {openReportCount}
+              </span>
+            )}
           </button>
           <button
             type="button"
