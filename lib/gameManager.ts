@@ -113,8 +113,86 @@ interface StoredRoom {
   turnIndex: number;
   activeQuestion: StoredActiveQuestion | null;
   usedQuestionIds?: string[];
+  matchId?: string;
+  statsRecorded?: boolean;
   roundNumber: number;
   lastEventBanner: { text: string; tone: 'success' | 'error' | 'info'; id: string } | null;
+}
+
+async function recordMatchAndStatsIfNeeded(room: StoredRoom): Promise<void> {
+  if (room.phase !== 'gameover' || room.statsRecorded) return;
+  // Require at least one resolved cell or score/life change so instantly aborted games do not pollute stats
+  const hasActivity =
+    room.board.some((c) => c.used) ||
+    room.members.some((m) => m.isPlaying && (m.score !== 0 || m.lives < m.maxLives)) ||
+    room.teams.red.score !== 0 ||
+    room.teams.blue.score !== 0 ||
+    room.teams.red.lives < room.teams.red.maxLives ||
+    room.teams.blue.lives < room.teams.blue.maxLives;
+  if (!hasActivity) {
+    room.statsRecorded = true;
+    return;
+  }
+
+  const store = getStore();
+  const matchId = room.matchId || `match_${room.code}_${room.roundNumber}`;
+  const onceKey = `qd:match_once:${matchId}`;
+  const acquired = await store.set(onceKey, '1', { nx: true, ex: 60 * 60 * 24 });
+  room.statsRecorded = true;
+  if (acquired !== 'OK') return;
+
+  const rankings = buildRankings(room);
+  const winner = rankings[0] ?? null;
+  const playingMembers = getPlayingMembers(room);
+
+  // Determine winning user IDs (handle ties cleanly)
+  const topScore = winner ? winner.score : null;
+  const winningActorIds = new Set(
+    topScore !== null ? rankings.filter((r) => r.score === topScore).map((r) => r.actorId) : []
+  );
+
+  const matchRecord = {
+    id: generateId('m'),
+    roomCode: room.code,
+    mode: room.settings.mode,
+    roundNumber: room.roundNumber,
+    winnerLabel: winner?.label ?? null,
+    winnerActorId: winner?.actorId ?? null,
+    playerUserIds: playingMembers.map((m) => m.userId),
+    rankings: rankings.map((r) => ({
+      actorId: r.actorId,
+      label: r.label,
+      score: r.score,
+      memberNames: r.memberNames,
+      ...(r.team ? { team: r.team } : {}),
+    })),
+    playedAt: new Date().toISOString(),
+  };
+
+  const statTasks = playingMembers.map((m) => {
+    const actorId = getActorIdForMember(room, m);
+    const won = actorId ? winningActorIds.has(actorId) : false;
+    const score =
+      room.settings.mode === 'team' && m.team
+        ? (room.teams[m.team]?.score ?? 0)
+        : m.score;
+    return db.incrementUserStats(m.userId, {
+      gamesPlayed: 1,
+      gamesWon: won ? 1 : 0,
+      totalPoints: Math.max(0, score),
+      highScoreCandidate: score,
+    });
+  });
+
+  await Promise.all([db.recordMatch(matchRecord), ...statTasks]);
+}
+
+function getTargetUserIdsForActor(room: StoredRoom, actorId: string, preferredUserId?: string): string[] {
+  if (preferredUserId) return [preferredUserId];
+  if (room.settings.mode === 'team') {
+    return room.members.filter((m) => m.isPlaying && m.team === actorId).map((m) => m.userId);
+  }
+  return [actorId];
 }
 
 function parseRoom(raw: unknown): StoredRoom | null {
@@ -676,6 +754,9 @@ export const gameManager = {
     }
 
     if (dirty) {
+      if (room.phase === 'gameover' && !room.statsRecorded) {
+        await recordMatchAndStatsIfNeeded(room);
+      }
       await saveRoom(room);
     }
 
@@ -1096,6 +1177,8 @@ export const gameManager = {
         room.roundNumber = 1;
         room.activeQuestion = null;
         room.phase = 'playing';
+        room.matchId = generateId('mt');
+        room.statsRecorded = false;
 
         const firstLabel = getActorLabel(room, room.turnOrder[0]);
         emitBanner(room, `Das Spiel startet! ${firstLabel} beginnt.`, 'info');
@@ -1180,8 +1263,13 @@ export const gameManager = {
           aq.deadlineMs = nowMs + RESOLVED_DISPLAY_MS;
           aq.statusMessage = `Richtig! +${aq.points} Punkte für ${aq.actorLabel}.`;
           emitBanner(room, `${aq.actorLabel} antwortet richtig (+${aq.points})!`, 'success');
+          await db.incrementUserStats(member.userId, {
+            questionsCorrect: 1,
+            stealsWon: aq.isSteal ? 1 : 0,
+          });
         } else {
           processWrongOutcome(room, aq, answer, member.name, false, nowMs);
+          await db.incrementUserStats(member.userId, { questionsWrong: 1 });
         }
         break;
       }
@@ -1251,6 +1339,18 @@ export const gameManager = {
             `Host hat dafür entschieden! Challenge für ${aq.actorLabel} angenommen (+${aq.points}).`,
             'success'
           );
+          const submitter = room.members.find((m) => m.name === aq.lastSubmittedByName);
+          const targetIds = getTargetUserIdsForActor(room, aq.actorId, submitter?.userId);
+          await Promise.all(
+            targetIds.map((uid) =>
+              db.incrementUserStats(uid, {
+                challengesWon: 1,
+                questionsCorrect: 1,
+                questionsWrong: -1,
+                stealsWon: aq.isSteal ? 1 : 0,
+              })
+            )
+          );
         } else {
           setActorChallengeAvailable(room, aq.actorId, false);
           aq.stage = 'challenge_result';
@@ -1262,6 +1362,11 @@ export const gameManager = {
             room,
             `Host hat dagegen entschieden! Challenge von ${aq.actorLabel} abgelehnt.`,
             'error'
+          );
+          const submitter = room.members.find((m) => m.name === aq.lastSubmittedByName);
+          const targetIds = getTargetUserIdsForActor(room, aq.actorId, submitter?.userId);
+          await Promise.all(
+            targetIds.map((uid) => db.incrementUserStats(uid, { challengesLost: 1 }))
           );
         }
         break;
@@ -1356,6 +1461,9 @@ export const gameManager = {
         return { error: 'Unbekannte Aktion.', status: 400 };
     }
 
+        if (room.phase === 'gameover' && !room.statsRecorded) {
+          await recordMatchAndStatsIfNeeded(room);
+        }
         await saveRoom(room);
         return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
       });

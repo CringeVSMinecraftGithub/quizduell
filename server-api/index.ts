@@ -623,6 +623,17 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
       return;
     }
 
+    // --- Leaderboard, Personal Stats & Match History ---
+    if (pathname === '/api/leaderboard' && method === 'GET') {
+      const [leaderboard, myStats, recentMatches] = await Promise.all([
+        db.getLeaderboard(25),
+        db.getUserStats(user.id),
+        db.listRecentMatches(20),
+      ]);
+      sendJson(res, 200, { leaderboard, myStats, recentMatches });
+      return;
+    }
+
     // --- Rooms ---
     if (pathname === '/api/rooms' && method === 'POST') {
       const code = await gameManager.createRoomForUser(user);
@@ -715,6 +726,12 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
         return;
       }
 
+      if (pathname === '/api/admin/audit' && method === 'GET') {
+        const logs = await db.listAuditLogs(60);
+        sendJson(res, 200, { logs });
+        return;
+      }
+
       const reportResolveMatch = pathname.match(/^\/api\/admin\/reports\/([^/]+)\/resolve$/);
       if (reportResolveMatch && method === 'POST') {
         const reportId = sanitizeString(reportResolveMatch[1], 64);
@@ -773,6 +790,12 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
         }
 
         const resolved = await db.markReportResolved(reportId, decision, user, note);
+        await db.addAuditLog({
+          action: 'report_resolve',
+          actor: user,
+          targetLabel: `${report.reportedName} (@${report.reportedUsername})`,
+          details: `Entscheidung: ${decision}${note ? ` — ${note}` : ''}`,
+        });
         const openReportCount = await db.countOpenReports();
         sendJson(res, 200, { report: resolved, openReportCount });
         return;
@@ -879,28 +902,63 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
             }
             updatedUser = result.user;
             await gameManager.syncMemberProfile(updatedUser);
+            if (updates.role !== undefined && updates.role !== targetPub.role) {
+              await db.addAuditLog({
+                action: 'role_change',
+                actor: user,
+                targetLabel: `${updatedUser.name} (@${updatedUser.username})`,
+                details: `Rolle: ${targetPub.role} → ${updates.role}`,
+              });
+            }
+            if (updates.unban) {
+              await db.addAuditLog({
+                action: 'user_unban',
+                actor: user,
+                targetLabel: `${updatedUser.name} (@${updatedUser.username})`,
+                details: 'Sperre aufgehoben',
+              });
+            }
           }
 
           if (typeof body.warnReason === 'string' && body.warnReason.trim().length > 0) {
+            const cleanWarn = sanitizeString(body.warnReason, 300);
             const warned = await db.issueWarning(
               id,
-              sanitizeString(body.warnReason, 300),
+              cleanWarn,
               `${user.name} (${user.role})`
             );
-            if (warned) updatedUser = warned;
+            if (warned) {
+              updatedUser = warned;
+              await db.addAuditLog({
+                action: 'user_warn',
+                actor: user,
+                targetLabel: `${updatedUser.name} (@${updatedUser.username})`,
+                details: `Verwarnung: ${cleanWarn}`,
+              });
+            }
           }
 
           if (body.banMode === 'temp' || body.banMode === 'perm') {
             const banReason = sanitizeString(body.banReason, 300) || 'Sperre durch Administration.';
             const durationHours = Number(body.durationHours);
+            const safeHours = Number.isFinite(durationHours) ? durationHours : 24;
             const banned = await db.applyBan(id, {
               permanent: body.banMode === 'perm',
-              durationHours: Number.isFinite(durationHours) ? durationHours : 24,
+              durationHours: safeHours,
               reason: banReason,
             });
             if (banned) {
               updatedUser = banned;
               await gameManager.forceRemoveBannedUser(id);
+              await db.addAuditLog({
+                action: 'user_ban',
+                actor: user,
+                targetLabel: `${updatedUser.name} (@${updatedUser.username})`,
+                details:
+                  body.banMode === 'perm'
+                    ? `Permanente Sperre — ${banReason}`
+                    : `Temporäre Sperre (${Math.round(safeHours)} Std.) — ${banReason}`,
+              });
             }
           }
 
@@ -923,6 +981,12 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
             return;
           }
           await gameManager.forceRemoveBannedUser(id);
+          await db.addAuditLog({
+            action: 'user_delete',
+            actor: user,
+            targetLabel: `${targetPub.name} (@${targetPub.username})`,
+            details: 'Account dauerhaft gelöscht',
+          });
           sendJson(res, 200, { ok: true });
           return;
         }
@@ -959,14 +1023,52 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
           return;
         }
         if (method === 'DELETE') {
+          const catsBefore = await db.listCategories();
+          const targetCat = catsBefore.find((c) => c.id === id);
           const ok = await db.deleteCategory(id);
           if (!ok) {
             sendJson(res, 404, { error: 'Kategorie nicht gefunden.' });
             return;
           }
+          await db.addAuditLog({
+            action: 'category_delete',
+            actor: user,
+            targetLabel: targetCat?.name ?? id,
+            details: 'Kategorie samt zugehörigen Fragen gelöscht',
+          });
           sendJson(res, 200, { ok: true });
           return;
         }
+      }
+
+      if (pathname === '/api/admin/export-questions' && method === 'GET') {
+        const exported = await db.exportQuestionBank();
+        sendJson(res, 200, exported);
+        return;
+      }
+
+      if (pathname === '/api/admin/import-questions' && method === 'POST') {
+        if (!(await checkRateLimit('qimport', user.id, 10, 10 * 60))) {
+          sendJson(res, 429, { error: 'Zu viele Importe in kurzer Zeit. Bitte kurz warten.' });
+          return;
+        }
+        const body = await readJsonBody(req, 1024 * 1024);
+        if (!Array.isArray(body.questions) && !Array.isArray(body.categories)) {
+          sendJson(res, 400, { error: 'Ungültiges JSON-Format. Erwartet „categories“ und/oder „questions“.' });
+          return;
+        }
+        const result = await db.importQuestionBank({
+          categories: Array.isArray(body.categories) ? body.categories : undefined,
+          questions: Array.isArray(body.questions) ? body.questions : undefined,
+        });
+        await db.addAuditLog({
+          action: 'questions_import',
+          actor: user,
+          targetLabel: 'Fragebank',
+          details: `${result.importedQuestions} Fragen, ${result.importedCategories} Kategorien importiert (${result.skipped} übersprungen)`,
+        });
+        sendJson(res, 200, result);
+        return;
       }
 
       if (pathname === '/api/admin/questions' && method === 'POST') {

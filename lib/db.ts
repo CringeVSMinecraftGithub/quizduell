@@ -1,5 +1,9 @@
 import {
+  type AuditAction,
+  type AuditLogEntry,
   type CategoryRecord,
+  type LeaderboardEntry,
+  type MatchHistoryRecord,
   type PointValue,
   type PublicUser,
   type QuestionRecord,
@@ -8,12 +12,13 @@ import {
   type ReportRecord,
   type ReportStatus,
   type UserRole,
+  type UserStats,
   type UserWarning,
 } from '../src/types';
 import { FOUNDER_USERNAME_LOWER, isStaffRole, resolveEffectiveRole } from '../src/lib/roles';
 import { getStore } from './redis';
 import { buildSeedRecords, SEED_VERSION } from './seed';
-import { generateId, hashPassword, hashSessionToken } from './utils';
+import { generateId, hashPassword, hashSessionToken, normalizeAnswer } from './utils';
 
 export interface StoredUser {
   id: string;
@@ -50,10 +55,28 @@ const KEY_AVATARS = 'qd:avatars';
 const KEY_REPORTS = 'qd:reports';
 const KEY_CATEGORIES = 'qd:categories';
 const KEY_QUESTIONS = 'qd:questions';
+const KEY_STATS = 'qd:stats';
+const KEY_MATCHES = 'qd:matches';
+const KEY_AUDIT = 'qd:audit_log';
 const KEY_SEEDED = 'qd:seeded';
 const KEY_SEED_VERSION = 'qd:seed_version';
 const KEY_MANAGER_CLAIMED = 'qd:admin_claimed';
 const sessionKey = (tokenHash: string) => `qd:session:${tokenHash}`;
+
+export function emptyUserStats(): UserStats {
+  return {
+    gamesPlayed: 0,
+    gamesWon: 0,
+    totalPoints: 0,
+    highScore: 0,
+    questionsCorrect: 0,
+    questionsWrong: 0,
+    stealsWon: 0,
+    challengesWon: 0,
+    challengesLost: 0,
+    updatedAt: null,
+  };
+}
 
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
@@ -403,6 +426,7 @@ class RedisDatabase {
       store.hdel(KEY_USERS, user.id),
       store.hdel(KEY_USERNAMES, user.usernameLower),
       store.hdel(KEY_AVATARS, user.id),
+      store.hdel(KEY_STATS, user.id),
     ]);
     return { ok: true };
   }
@@ -689,6 +713,286 @@ class RedisDatabase {
     if (!existing) return false;
     await store.hdel(KEY_QUESTIONS, id);
     return true;
+  }
+
+  // --- Stats & Leaderboard ---
+  public async getUserStats(userId: string): Promise<UserStats> {
+    const store = getStore();
+    const raw = await store.hget<UserStats>(KEY_STATS, userId);
+    const parsed = parseRecord<UserStats>(raw);
+    return parsed ? { ...emptyUserStats(), ...parsed } : emptyUserStats();
+  }
+
+  public async incrementUserStats(
+    userId: string,
+    delta: Partial<{
+      gamesPlayed: number;
+      gamesWon: number;
+      totalPoints: number;
+      highScoreCandidate: number;
+      questionsCorrect: number;
+      questionsWrong: number;
+      stealsWon: number;
+      challengesWon: number;
+      challengesLost: number;
+    }>
+  ): Promise<void> {
+    const store = getStore();
+    const current = await this.getUserStats(userId);
+    current.gamesPlayed += delta.gamesPlayed ?? 0;
+    current.gamesWon += delta.gamesWon ?? 0;
+    current.totalPoints += delta.totalPoints ?? 0;
+    if (
+      typeof delta.highScoreCandidate === 'number' &&
+      delta.highScoreCandidate > current.highScore
+    ) {
+      current.highScore = delta.highScoreCandidate;
+    }
+    current.questionsCorrect = Math.max(0, current.questionsCorrect + (delta.questionsCorrect ?? 0));
+    current.questionsWrong = Math.max(0, current.questionsWrong + (delta.questionsWrong ?? 0));
+    current.stealsWon += delta.stealsWon ?? 0;
+    current.challengesWon += delta.challengesWon ?? 0;
+    current.challengesLost += delta.challengesLost ?? 0;
+    current.updatedAt = new Date().toISOString();
+    await store.hset(KEY_STATS, { [userId]: current });
+  }
+
+  public async getLeaderboard(limit = 25): Promise<LeaderboardEntry[]> {
+    const store = getStore();
+    const [users, statsRaw] = await Promise.all([
+      this.listStoredUsers(),
+      store.hgetall<Record<string, UserStats>>(KEY_STATS),
+    ]);
+    const statsMap = statsRaw ?? {};
+    const entries: LeaderboardEntry[] = [];
+
+    for (const u of users) {
+      const ban = getActiveBanInfo(u);
+      if (ban.banned) continue;
+      const rawStats = parseRecord<UserStats>(statsMap[u.id]);
+      if (!rawStats) continue;
+      const stats = { ...emptyUserStats(), ...rawStats };
+      const totalAnswers = stats.questionsCorrect + stats.questionsWrong;
+      if (stats.gamesPlayed === 0 && totalAnswers === 0) continue;
+      const pub = toPublicUser(u);
+      entries.push({
+        userId: pub.id,
+        name: pub.name,
+        username: pub.username,
+        role: pub.role,
+        avatarUrl: pub.avatarUrl,
+        gamesPlayed: stats.gamesPlayed,
+        gamesWon: stats.gamesWon,
+        winRate: stats.gamesPlayed > 0 ? Math.round((stats.gamesWon / stats.gamesPlayed) * 100) : 0,
+        totalPoints: stats.totalPoints,
+        highScore: stats.highScore,
+        questionsCorrect: stats.questionsCorrect,
+        questionsWrong: stats.questionsWrong,
+        accuracy: totalAnswers > 0 ? Math.round((stats.questionsCorrect / totalAnswers) * 100) : 0,
+        stealsWon: stats.stealsWon,
+      });
+    }
+
+    entries.sort((a, b) => {
+      if (b.gamesWon !== a.gamesWon) return b.gamesWon - a.gamesWon;
+      if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+      if (b.winRate !== a.winRate) return b.winRate - a.winRate;
+      return b.accuracy - a.accuracy;
+    });
+
+    return entries.slice(0, limit);
+  }
+
+  // --- Match History ---
+  public async recordMatch(match: MatchHistoryRecord): Promise<void> {
+    const store = getStore();
+    const existing = await this.listRecentMatches(40);
+    const updated = [match, ...existing].slice(0, 40);
+    await store.set(KEY_MATCHES, updated);
+  }
+
+  public async listRecentMatches(limit = 20): Promise<MatchHistoryRecord[]> {
+    const store = getStore();
+    const raw = await store.get<MatchHistoryRecord[]>(KEY_MATCHES);
+    const parsed = parseRecord<MatchHistoryRecord[]>(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.slice(0, limit);
+  }
+
+  // --- Moderation Audit Log ---
+  public async addAuditLog(input: {
+    action: AuditAction;
+    actor: PublicUser;
+    targetLabel: string;
+    details: string;
+  }): Promise<void> {
+    const store = getStore();
+    const existing = await this.listAuditLogs(80);
+    const entry: AuditLogEntry = {
+      id: generateId('aud'),
+      action: input.action,
+      actorUserId: input.actor.id,
+      actorName: input.actor.name,
+      actorRole: input.actor.role,
+      targetLabel: input.targetLabel.slice(0, 100),
+      details: input.details.slice(0, 300),
+      createdAt: new Date().toISOString(),
+    };
+    await store.set(KEY_AUDIT, [entry, ...existing].slice(0, 80));
+  }
+
+  public async listAuditLogs(limit = 50): Promise<AuditLogEntry[]> {
+    const store = getStore();
+    const raw = await store.get<AuditLogEntry[]>(KEY_AUDIT);
+    const parsed = parseRecord<AuditLogEntry[]>(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.slice(0, limit);
+  }
+
+  // --- Question Bank Import / Export ---
+  public async exportQuestionBank(): Promise<{
+    categories: { name: string }[];
+    questions: {
+      category: string;
+      points: PointValue;
+      prompt: string;
+      answer: string;
+      acceptedAnswers: string[];
+      flagCode?: string;
+      imageUrl?: string;
+    }[];
+  }> {
+    const [categories, questions] = await Promise.all([
+      this.listCategories(),
+      this.listQuestions(),
+    ]);
+    const catNameById = new Map(categories.map((c) => [c.id, c.name]));
+    return {
+      categories: categories.map((c) => ({ name: c.name })),
+      questions: questions
+        .map((q) => {
+          const category = catNameById.get(q.categoryId);
+          if (!category) return null;
+          return {
+            category,
+            points: q.points,
+            prompt: q.prompt,
+            answer: q.answer,
+            acceptedAnswers: q.acceptedAnswers,
+            ...(q.flagCode ? { flagCode: q.flagCode } : {}),
+            ...(q.imageUrl ? { imageUrl: q.imageUrl } : {}),
+          };
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null),
+    };
+  }
+
+  public async importQuestionBank(payload: {
+    categories?: { name?: unknown }[];
+    questions?: {
+      category?: unknown;
+      points?: unknown;
+      prompt?: unknown;
+      answer?: unknown;
+      acceptedAnswers?: unknown;
+      flagCode?: unknown;
+      imageUrl?: unknown;
+    }[];
+  }): Promise<{ importedCategories: number; importedQuestions: number; skipped: number }> {
+    const existingCats = await this.listCategories();
+    const existingQs = await this.listQuestions();
+
+    const catByLower = new Map<string, CategoryRecord>();
+    for (const c of existingCats) catByLower.set(c.name.trim().toLowerCase(), c);
+
+    const existingSignatures = new Set<string>();
+    for (const q of existingQs) {
+      existingSignatures.add(`${q.categoryId}|${q.points}|${normalizeAnswer(q.prompt)}|${q.flagCode ?? ''}`);
+    }
+
+    let importedCategories = 0;
+    let importedQuestions = 0;
+    let skipped = 0;
+
+    const rawCats = Array.isArray(payload.categories) ? payload.categories.slice(0, 60) : [];
+    for (const rc of rawCats) {
+      const name = typeof rc?.name === 'string' ? rc.name.trim().slice(0, 40) : '';
+      if (name.length < 2) continue;
+      const lower = name.toLowerCase();
+      if (!catByLower.has(lower)) {
+        const created = await this.createCategory(name);
+        catByLower.set(lower, created);
+        importedCategories++;
+      }
+    }
+
+    const validPoints = new Set<number>([100, 200, 300, 500]);
+    const rawQs = Array.isArray(payload.questions) ? payload.questions.slice(0, 500) : [];
+    for (const rq of rawQs) {
+      const catName = typeof rq?.category === 'string' ? rq.category.trim().slice(0, 40) : '';
+      const points = Number(rq?.points);
+      const prompt = typeof rq?.prompt === 'string' ? rq.prompt.trim().slice(0, 300) : '';
+      const answer = typeof rq?.answer === 'string' ? rq.answer.trim().slice(0, 120) : '';
+      if (catName.length < 2 || !validPoints.has(points) || prompt.length < 3 || answer.length < 1) {
+        skipped++;
+        continue;
+      }
+
+      const lower = catName.toLowerCase();
+      let cat = catByLower.get(lower);
+      if (!cat) {
+        cat = await this.createCategory(catName);
+        catByLower.set(lower, cat);
+        importedCategories++;
+      }
+
+      const flagCode =
+        typeof rq.flagCode === 'string' && /^[a-z]{2}(-[a-z]{2,3})?$/i.test(rq.flagCode.trim())
+          ? rq.flagCode.trim().toLowerCase()
+          : undefined;
+
+      let imageUrl: string | undefined;
+      if (typeof rq.imageUrl === 'string' && rq.imageUrl.trim()) {
+        try {
+          const parsed = new URL(rq.imageUrl.trim());
+          if (parsed.protocol === 'https:') imageUrl = parsed.toString().slice(0, 400);
+        } catch {
+          imageUrl = undefined;
+        }
+      }
+
+      const sig = `${cat.id}|${points}|${normalizeAnswer(prompt)}|${flagCode ?? ''}`;
+      if (existingSignatures.has(sig)) {
+        skipped++;
+        continue;
+      }
+
+      const acceptedAnswers = Array.isArray(rq.acceptedAnswers)
+        ? rq.acceptedAnswers
+            .filter((s): s is string => typeof s === 'string')
+            .map((s) => s.trim().slice(0, 120))
+            .filter(Boolean)
+            .slice(0, 15)
+        : [];
+
+      const created = await this.createQuestion({
+        categoryId: cat.id,
+        points: points as PointValue,
+        prompt,
+        answer,
+        acceptedAnswers,
+        flagCode,
+        imageUrl,
+      });
+      if (created) {
+        existingSignatures.add(sig);
+        importedQuestions++;
+      } else {
+        skipped++;
+      }
+    }
+
+    return { importedCategories, importedQuestions, skipped };
   }
 }
 

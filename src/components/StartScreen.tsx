@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowRight, LogOut, Plus, Settings } from 'lucide-react';
+import { ArrowRight, LogOut, Plus, Settings, Trophy } from 'lucide-react';
 import type { PublicUser } from '../types';
 import { apiFetch } from '../lib/api';
 import { canViewModeration } from '../lib/roles';
@@ -13,6 +13,7 @@ interface StartScreenProps {
   openReportCount?: number;
   onEnterRoom: (code: string) => void;
   onOpenSettings: () => void;
+  onOpenLeaderboard: () => void;
   onLogout: () => void;
 }
 
@@ -22,6 +23,7 @@ export function StartScreen({
   openReportCount = 0,
   onEnterRoom,
   onOpenSettings,
+  onOpenLeaderboard,
   onLogout,
 }: StartScreenProps) {
   const [joinCode, setJoinCode] = useState('');
@@ -67,6 +69,15 @@ export function StartScreen({
         </div>
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <SoundToggleButton />
+          <button
+            type="button"
+            onClick={onOpenLeaderboard}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0d1a33] border border-slate-700/80 hover:border-amber-400/70 text-sm font-medium text-amber-200 hover:text-amber-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
+            title="Rangliste & Statistiken"
+          >
+            <Trophy className="w-4 h-4 text-amber-400" />
+            <span className="hidden sm:inline">Rangliste</span>
+          </button>
           <button
             type="button"
             onClick={onOpenSettings}

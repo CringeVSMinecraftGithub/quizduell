@@ -7,10 +7,11 @@ interface GameOverViewProps {
   user: PublicUser;
   room: RoomSnapshot;
   send: (msg: Record<string, unknown>) => void;
+  onOpenLeaderboard: () => void;
   onLeave: () => void;
 }
 
-export function GameOverView({ user, room, send, onLeave }: GameOverViewProps) {
+export function GameOverView({ user, room, send, onOpenLeaderboard, onLeave }: GameOverViewProps) {
   const isHost = room.hostUserId === user.id;
   const winner = room.rankings[0];
 
@@ -101,6 +102,14 @@ export function GameOverView({ user, room, send, onLeave }: GameOverViewProps) {
               Neue Runde in der Lobby
             </button>
           )}
+          <button
+            type="button"
+            onClick={onOpenLeaderboard}
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#071126] border border-amber-500/50 hover:border-amber-400 text-amber-200 font-semibold cursor-pointer"
+          >
+            <Trophy className="w-4 h-4 text-amber-400" />
+            Rangliste
+          </button>
           <button
             type="button"
             onClick={onLeave}

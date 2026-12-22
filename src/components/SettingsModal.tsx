@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   Ban,
   CheckCircle2,
+  ClipboardList,
+  Download,
   Flag,
   FolderPlus,
   ImagePlus,
@@ -11,12 +13,15 @@ import {
   Shield,
   ShieldCheck,
   Trash2,
+  Upload,
   User,
   Users,
   X,
 } from 'lucide-react';
 import {
   POINT_VALUES,
+  type AuditAction,
+  type AuditLogEntry,
   type CategoryRecord,
   type PointValue,
   type PublicUser,
@@ -65,6 +70,17 @@ const REPORT_STATUS_META: Record<ReportRecord['status'], { label: string; cls: s
   perm_ban: { label: 'Perm. Sperre', cls: 'bg-red-950 border-red-400 text-red-100' },
 };
 
+const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
+  role_change: 'Rollenänderung',
+  user_warn: 'Verwarnung',
+  user_ban: 'Sperre',
+  user_unban: 'Entsperrung',
+  user_delete: 'Account gelöscht',
+  report_resolve: 'Meldung bearbeitet',
+  category_delete: 'Kategorie gelöscht',
+  questions_import: 'Fragen importiert',
+};
+
 function isUserCurrentlyBanned(u: PublicUser): boolean {
   if (u.permanentlyBanned) return true;
   if (!u.bannedUntil) return false;
@@ -99,9 +115,14 @@ export function SettingsModal({
   const assignableRoles = getAssignableRoles(user.role);
 
   const [tab, setTab] = useState<'profile' | 'admin'>('profile');
-  const [adminSub, setAdminSub] = useState<'reports' | 'questions' | 'categories' | 'accounts'>(
+  const [adminSub, setAdminSub] = useState<'reports' | 'questions' | 'categories' | 'accounts' | 'audit'>(
     !canContent || openReportCount > 0 ? 'reports' : 'questions'
   );
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [importingQuestions, setImportingQuestions] = useState(false);
+  const [exportingQuestions, setExportingQuestions] = useState(false);
+  const importFileInputRef = useRef<HTMLInputElement>(null);
 
   // Profile form state
   const [profileName, setProfileName] = useState(user.name);
@@ -185,11 +206,90 @@ export function SettingsModal({
     setQCatId((prev) => prev || res.data.categories[0]?.id || '');
   }, [canModerate, onOpenReportCountChange]);
 
+  const loadAuditLogs = useCallback(async () => {
+    if (!canModerate) return;
+    setAuditLoading(true);
+    const res = await apiFetch<{ logs: AuditLogEntry[] }>('/api/admin/audit');
+    setAuditLoading(false);
+    if (res.ok) {
+      setAuditLogs(res.data.logs);
+    } else {
+      setAdminError(res.error);
+    }
+  }, [canModerate]);
+
   useEffect(() => {
     if (tab === 'admin' && canModerate) {
       void loadAdminOverview();
     }
   }, [tab, canModerate, loadAdminOverview]);
+
+  useEffect(() => {
+    if (tab === 'admin' && adminSub === 'audit' && canModerate) {
+      void loadAuditLogs();
+    }
+  }, [tab, adminSub, canModerate, loadAuditLogs]);
+
+  async function handleExportQuestions() {
+    setAdminError(null);
+    setAdminNotice(null);
+    setExportingQuestions(true);
+    const res = await apiFetch<{ categories: unknown[]; questions: unknown[] }>(
+      '/api/admin/export-questions'
+    );
+    setExportingQuestions(false);
+    if (!res.ok) {
+      setAdminError(res.error);
+      return;
+    }
+    const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `quizduell-fragebank-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setAdminNotice(`${res.data.questions.length} Fragen exportiert.`);
+  }
+
+  async function handleImportQuestionsFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAdminError(null);
+    setAdminNotice(null);
+    if (file.size > 1_000_000) {
+      setAdminError('Die JSON-Datei ist zu groß (maximal 1 MB).');
+      return;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch {
+      setAdminError('Die ausgewählte Datei enthält kein gültiges JSON.');
+      return;
+    }
+    setImportingQuestions(true);
+    const res = await apiFetch<{
+      importedCategories: number;
+      importedQuestions: number;
+      skipped: number;
+    }>('/api/admin/import-questions', {
+      method: 'POST',
+      body: JSON.stringify(parsed),
+    });
+    setImportingQuestions(false);
+    if (!res.ok) {
+      setAdminError(res.error);
+      return;
+    }
+    setAdminNotice(
+      `Import fertig: ${res.data.importedQuestions} Fragen, ${res.data.importedCategories} neue Kategorien (${res.data.skipped} übersprungen).`
+    );
+    await loadAdminOverview();
+  }
 
   async function handleAvatarSelected(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -730,6 +830,18 @@ export function SettingsModal({
                     Accounts ({users.length})
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setAdminSub('audit')}
+                  className={`px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer border flex items-center gap-1.5 ${
+                    adminSub === 'audit'
+                      ? 'bg-[#1a4380] border-sky-400 text-white'
+                      : 'bg-[#060c1a] border-slate-700 text-slate-300'
+                  }`}
+                >
+                  <ClipboardList className="w-4 h-4" />
+                  Protokoll
+                </button>
               </div>
 
               {adminError && (
@@ -1251,6 +1363,38 @@ export function SettingsModal({
               {/* Admin: Questions */}
               {adminSub === 'questions' && canContent && (
                 <div className="space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#060c1a] border border-slate-700/80 px-4 py-3">
+                    <span className="text-xs font-semibold text-slate-300">
+                      Fragebank sichern oder per JSON erweitern
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleExportQuestions()}
+                        disabled={exportingQuestions}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0b162c] border border-slate-600 hover:border-sky-400 text-xs font-semibold text-slate-100 cursor-pointer disabled:opacity-50"
+                      >
+                        <Download className="w-3.5 h-3.5 text-sky-300" />
+                        {exportingQuestions ? 'Exportiere…' : 'JSON exportieren'}
+                      </button>
+                      <input
+                        ref={importFileInputRef}
+                        type="file"
+                        accept="application/json,.json"
+                        className="hidden"
+                        onChange={(e) => void handleImportQuestionsFile(e)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => importFileInputRef.current?.click()}
+                        disabled={importingQuestions}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1a4380] hover:bg-[#23549e] text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        {importingQuestions ? 'Importiere…' : 'JSON importieren'}
+                      </button>
+                    </div>
+                  </div>
                   <form
                     onSubmit={handleSaveQuestion}
                     className="rounded-xl bg-[#060c1a] border border-slate-700/80 p-4 space-y-3"
@@ -1417,6 +1561,61 @@ export function SettingsModal({
                       );
                     })}
                   </div>
+                </div>
+              )}
+
+              {/* Moderation: Audit Log */}
+              {adminSub === 'audit' && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
+                      <ClipboardList className="w-4 h-4 text-sky-300" />
+                      Moderations- & Admin-Protokoll
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => void loadAuditLogs()}
+                      className="text-xs text-sky-300 hover:text-sky-200 cursor-pointer"
+                    >
+                      Aktualisieren
+                    </button>
+                  </div>
+                  {auditLoading ? (
+                    <div className="py-8 text-center text-sm text-slate-400">Lade Protokoll…</div>
+                  ) : auditLogs.length === 0 ? (
+                    <div className="rounded-xl bg-[#060c1a] border border-slate-800 px-4 py-6 text-center text-sm text-slate-400">
+                      Noch keine protokollierten Aktionen vorhanden.
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+                      {auditLogs.map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="rounded-xl bg-[#060c1a] border border-slate-800 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 text-xs"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-sky-300">
+                                {AUDIT_ACTION_LABELS[entry.action] ?? entry.action}
+                              </span>
+                              <span className="text-slate-500">·</span>
+                              <span className="font-semibold text-white truncate">
+                                {entry.targetLabel}
+                              </span>
+                            </div>
+                            <p className="text-slate-300 break-words">{entry.details}</p>
+                            <div className="flex items-center gap-1.5 text-slate-400">
+                              <span>von {entry.actorName}</span>
+                              <RoleBadgeIcon role={entry.actorRole} size="xs" />
+                            </div>
+                          </div>
+                          <span className="text-slate-500 tabular-nums shrink-0">
+                            {formatDateTime(entry.createdAt)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

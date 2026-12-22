@@ -212,3 +212,75 @@ export interface RoomSnapshot {
   startBlockReason: string | null;
   lastEventBanner: { text: string; tone: 'success' | 'error' | 'info'; id: string } | null;
 }
+
+export interface UserStats {
+  gamesPlayed: number;
+  gamesWon: number;
+  totalPoints: number;
+  highScore: number;
+  questionsCorrect: number;
+  questionsWrong: number;
+  stealsWon: number;
+  challengesWon: number;
+  challengesLost: number;
+  updatedAt: string | null;
+}
+
+export interface LeaderboardEntry {
+  userId: string;
+  name: string;
+  username: string;
+  role: UserRole;
+  avatarUrl: string | null;
+  gamesPlayed: number;
+  gamesWon: number;
+  winRate: number;
+  totalPoints: number;
+  highScore: number;
+  questionsCorrect: number;
+  questionsWrong: number;
+  accuracy: number;
+  stealsWon: number;
+}
+
+export interface MatchHistoryRanking {
+  actorId: string;
+  label: string;
+  score: number;
+  memberNames: string[];
+  team?: TeamId;
+}
+
+export interface MatchHistoryRecord {
+  id: string;
+  roomCode: string;
+  mode: GameMode;
+  roundNumber: number;
+  winnerLabel: string | null;
+  winnerActorId: string | null;
+  playerUserIds: string[];
+  rankings: MatchHistoryRanking[];
+  playedAt: string;
+}
+
+export type AuditAction =
+  | 'role_change'
+  | 'user_warn'
+  | 'user_ban'
+  | 'user_unban'
+  | 'user_delete'
+  | 'report_resolve'
+  | 'category_delete'
+  | 'questions_import';
+
+export interface AuditLogEntry {
+  id: string;
+  action: AuditAction;
+  actorUserId: string;
+  actorName: string;
+  actorRole: UserRole;
+  targetLabel: string;
+  details: string;
+  createdAt: string;
+}
+

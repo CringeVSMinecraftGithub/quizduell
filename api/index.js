@@ -546,10 +546,27 @@ var KEY_AVATARS = "qd:avatars";
 var KEY_REPORTS = "qd:reports";
 var KEY_CATEGORIES = "qd:categories";
 var KEY_QUESTIONS = "qd:questions";
+var KEY_STATS = "qd:stats";
+var KEY_MATCHES = "qd:matches";
+var KEY_AUDIT = "qd:audit_log";
 var KEY_SEEDED = "qd:seeded";
 var KEY_SEED_VERSION = "qd:seed_version";
 var KEY_MANAGER_CLAIMED = "qd:admin_claimed";
 var sessionKey = (tokenHash) => `qd:session:${tokenHash}`;
+function emptyUserStats() {
+  return {
+    gamesPlayed: 0,
+    gamesWon: 0,
+    totalPoints: 0,
+    highScore: 0,
+    questionsCorrect: 0,
+    questionsWrong: 0,
+    stealsWon: 0,
+    challengesWon: 0,
+    challengesLost: 0,
+    updatedAt: null
+  };
+}
 var SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 function parseRecord(raw) {
   if (!raw) return null;
@@ -833,7 +850,8 @@ var RedisDatabase = class {
     await Promise.all([
       store.hdel(KEY_USERS, user.id),
       store.hdel(KEY_USERNAMES, user.usernameLower),
-      store.hdel(KEY_AVATARS, user.id)
+      store.hdel(KEY_AVATARS, user.id),
+      store.hdel(KEY_STATS, user.id)
     ]);
     return { ok: true };
   }
@@ -1067,6 +1085,208 @@ var RedisDatabase = class {
     await store.hdel(KEY_QUESTIONS, id);
     return true;
   }
+  // --- Stats & Leaderboard ---
+  async getUserStats(userId) {
+    const store = getStore();
+    const raw = await store.hget(KEY_STATS, userId);
+    const parsed = parseRecord(raw);
+    return parsed ? { ...emptyUserStats(), ...parsed } : emptyUserStats();
+  }
+  async incrementUserStats(userId, delta) {
+    const store = getStore();
+    const current = await this.getUserStats(userId);
+    current.gamesPlayed += delta.gamesPlayed ?? 0;
+    current.gamesWon += delta.gamesWon ?? 0;
+    current.totalPoints += delta.totalPoints ?? 0;
+    if (typeof delta.highScoreCandidate === "number" && delta.highScoreCandidate > current.highScore) {
+      current.highScore = delta.highScoreCandidate;
+    }
+    current.questionsCorrect = Math.max(0, current.questionsCorrect + (delta.questionsCorrect ?? 0));
+    current.questionsWrong = Math.max(0, current.questionsWrong + (delta.questionsWrong ?? 0));
+    current.stealsWon += delta.stealsWon ?? 0;
+    current.challengesWon += delta.challengesWon ?? 0;
+    current.challengesLost += delta.challengesLost ?? 0;
+    current.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    await store.hset(KEY_STATS, { [userId]: current });
+  }
+  async getLeaderboard(limit = 25) {
+    const store = getStore();
+    const [users, statsRaw] = await Promise.all([
+      this.listStoredUsers(),
+      store.hgetall(KEY_STATS)
+    ]);
+    const statsMap = statsRaw ?? {};
+    const entries = [];
+    for (const u of users) {
+      const ban = getActiveBanInfo(u);
+      if (ban.banned) continue;
+      const rawStats = parseRecord(statsMap[u.id]);
+      if (!rawStats) continue;
+      const stats = { ...emptyUserStats(), ...rawStats };
+      const totalAnswers = stats.questionsCorrect + stats.questionsWrong;
+      if (stats.gamesPlayed === 0 && totalAnswers === 0) continue;
+      const pub = toPublicUser(u);
+      entries.push({
+        userId: pub.id,
+        name: pub.name,
+        username: pub.username,
+        role: pub.role,
+        avatarUrl: pub.avatarUrl,
+        gamesPlayed: stats.gamesPlayed,
+        gamesWon: stats.gamesWon,
+        winRate: stats.gamesPlayed > 0 ? Math.round(stats.gamesWon / stats.gamesPlayed * 100) : 0,
+        totalPoints: stats.totalPoints,
+        highScore: stats.highScore,
+        questionsCorrect: stats.questionsCorrect,
+        questionsWrong: stats.questionsWrong,
+        accuracy: totalAnswers > 0 ? Math.round(stats.questionsCorrect / totalAnswers * 100) : 0,
+        stealsWon: stats.stealsWon
+      });
+    }
+    entries.sort((a, b) => {
+      if (b.gamesWon !== a.gamesWon) return b.gamesWon - a.gamesWon;
+      if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+      if (b.winRate !== a.winRate) return b.winRate - a.winRate;
+      return b.accuracy - a.accuracy;
+    });
+    return entries.slice(0, limit);
+  }
+  // --- Match History ---
+  async recordMatch(match) {
+    const store = getStore();
+    const existing = await this.listRecentMatches(40);
+    const updated = [match, ...existing].slice(0, 40);
+    await store.set(KEY_MATCHES, updated);
+  }
+  async listRecentMatches(limit = 20) {
+    const store = getStore();
+    const raw = await store.get(KEY_MATCHES);
+    const parsed = parseRecord(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.slice(0, limit);
+  }
+  // --- Moderation Audit Log ---
+  async addAuditLog(input) {
+    const store = getStore();
+    const existing = await this.listAuditLogs(80);
+    const entry = {
+      id: generateId("aud"),
+      action: input.action,
+      actorUserId: input.actor.id,
+      actorName: input.actor.name,
+      actorRole: input.actor.role,
+      targetLabel: input.targetLabel.slice(0, 100),
+      details: input.details.slice(0, 300),
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    await store.set(KEY_AUDIT, [entry, ...existing].slice(0, 80));
+  }
+  async listAuditLogs(limit = 50) {
+    const store = getStore();
+    const raw = await store.get(KEY_AUDIT);
+    const parsed = parseRecord(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.slice(0, limit);
+  }
+  // --- Question Bank Import / Export ---
+  async exportQuestionBank() {
+    const [categories, questions] = await Promise.all([
+      this.listCategories(),
+      this.listQuestions()
+    ]);
+    const catNameById = new Map(categories.map((c) => [c.id, c.name]));
+    return {
+      categories: categories.map((c) => ({ name: c.name })),
+      questions: questions.map((q) => {
+        const category = catNameById.get(q.categoryId);
+        if (!category) return null;
+        return {
+          category,
+          points: q.points,
+          prompt: q.prompt,
+          answer: q.answer,
+          acceptedAnswers: q.acceptedAnswers,
+          ...q.flagCode ? { flagCode: q.flagCode } : {},
+          ...q.imageUrl ? { imageUrl: q.imageUrl } : {}
+        };
+      }).filter((item) => item !== null)
+    };
+  }
+  async importQuestionBank(payload) {
+    const existingCats = await this.listCategories();
+    const existingQs = await this.listQuestions();
+    const catByLower = /* @__PURE__ */ new Map();
+    for (const c of existingCats) catByLower.set(c.name.trim().toLowerCase(), c);
+    const existingSignatures = /* @__PURE__ */ new Set();
+    for (const q of existingQs) {
+      existingSignatures.add(`${q.categoryId}|${q.points}|${normalizeAnswer(q.prompt)}|${q.flagCode ?? ""}`);
+    }
+    let importedCategories = 0;
+    let importedQuestions = 0;
+    let skipped = 0;
+    const rawCats = Array.isArray(payload.categories) ? payload.categories.slice(0, 60) : [];
+    for (const rc of rawCats) {
+      const name = typeof rc?.name === "string" ? rc.name.trim().slice(0, 40) : "";
+      if (name.length < 2) continue;
+      const lower = name.toLowerCase();
+      if (!catByLower.has(lower)) {
+        const created = await this.createCategory(name);
+        catByLower.set(lower, created);
+        importedCategories++;
+      }
+    }
+    const validPoints = /* @__PURE__ */ new Set([100, 200, 300, 500]);
+    const rawQs = Array.isArray(payload.questions) ? payload.questions.slice(0, 500) : [];
+    for (const rq of rawQs) {
+      const catName = typeof rq?.category === "string" ? rq.category.trim().slice(0, 40) : "";
+      const points = Number(rq?.points);
+      const prompt = typeof rq?.prompt === "string" ? rq.prompt.trim().slice(0, 300) : "";
+      const answer = typeof rq?.answer === "string" ? rq.answer.trim().slice(0, 120) : "";
+      if (catName.length < 2 || !validPoints.has(points) || prompt.length < 3 || answer.length < 1) {
+        skipped++;
+        continue;
+      }
+      const lower = catName.toLowerCase();
+      let cat = catByLower.get(lower);
+      if (!cat) {
+        cat = await this.createCategory(catName);
+        catByLower.set(lower, cat);
+        importedCategories++;
+      }
+      const flagCode = typeof rq.flagCode === "string" && /^[a-z]{2}(-[a-z]{2,3})?$/i.test(rq.flagCode.trim()) ? rq.flagCode.trim().toLowerCase() : void 0;
+      let imageUrl;
+      if (typeof rq.imageUrl === "string" && rq.imageUrl.trim()) {
+        try {
+          const parsed = new URL(rq.imageUrl.trim());
+          if (parsed.protocol === "https:") imageUrl = parsed.toString().slice(0, 400);
+        } catch {
+          imageUrl = void 0;
+        }
+      }
+      const sig = `${cat.id}|${points}|${normalizeAnswer(prompt)}|${flagCode ?? ""}`;
+      if (existingSignatures.has(sig)) {
+        skipped++;
+        continue;
+      }
+      const acceptedAnswers = Array.isArray(rq.acceptedAnswers) ? rq.acceptedAnswers.filter((s) => typeof s === "string").map((s) => s.trim().slice(0, 120)).filter(Boolean).slice(0, 15) : [];
+      const created = await this.createQuestion({
+        categoryId: cat.id,
+        points,
+        prompt,
+        answer,
+        acceptedAnswers,
+        flagCode,
+        imageUrl
+      });
+      if (created) {
+        existingSignatures.add(sig);
+        importedQuestions++;
+      } else {
+        skipped++;
+      }
+    }
+    return { importedCategories, importedQuestions, skipped };
+  }
 };
 var db = new RedisDatabase();
 
@@ -1112,6 +1332,63 @@ async function withRoomLock(code, fn) {
     } catch {
     }
   }
+}
+async function recordMatchAndStatsIfNeeded(room) {
+  if (room.phase !== "gameover" || room.statsRecorded) return;
+  const hasActivity = room.board.some((c) => c.used) || room.members.some((m) => m.isPlaying && (m.score !== 0 || m.lives < m.maxLives)) || room.teams.red.score !== 0 || room.teams.blue.score !== 0 || room.teams.red.lives < room.teams.red.maxLives || room.teams.blue.lives < room.teams.blue.maxLives;
+  if (!hasActivity) {
+    room.statsRecorded = true;
+    return;
+  }
+  const store = getStore();
+  const matchId = room.matchId || `match_${room.code}_${room.roundNumber}`;
+  const onceKey = `qd:match_once:${matchId}`;
+  const acquired = await store.set(onceKey, "1", { nx: true, ex: 60 * 60 * 24 });
+  room.statsRecorded = true;
+  if (acquired !== "OK") return;
+  const rankings = buildRankings(room);
+  const winner = rankings[0] ?? null;
+  const playingMembers = getPlayingMembers(room);
+  const topScore = winner ? winner.score : null;
+  const winningActorIds = new Set(
+    topScore !== null ? rankings.filter((r) => r.score === topScore).map((r) => r.actorId) : []
+  );
+  const matchRecord = {
+    id: generateId("m"),
+    roomCode: room.code,
+    mode: room.settings.mode,
+    roundNumber: room.roundNumber,
+    winnerLabel: winner?.label ?? null,
+    winnerActorId: winner?.actorId ?? null,
+    playerUserIds: playingMembers.map((m) => m.userId),
+    rankings: rankings.map((r) => ({
+      actorId: r.actorId,
+      label: r.label,
+      score: r.score,
+      memberNames: r.memberNames,
+      ...r.team ? { team: r.team } : {}
+    })),
+    playedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+  const statTasks = playingMembers.map((m) => {
+    const actorId = getActorIdForMember(room, m);
+    const won = actorId ? winningActorIds.has(actorId) : false;
+    const score = room.settings.mode === "team" && m.team ? room.teams[m.team]?.score ?? 0 : m.score;
+    return db.incrementUserStats(m.userId, {
+      gamesPlayed: 1,
+      gamesWon: won ? 1 : 0,
+      totalPoints: Math.max(0, score),
+      highScoreCandidate: score
+    });
+  });
+  await Promise.all([db.recordMatch(matchRecord), ...statTasks]);
+}
+function getTargetUserIdsForActor(room, actorId, preferredUserId) {
+  if (preferredUserId) return [preferredUserId];
+  if (room.settings.mode === "team") {
+    return room.members.filter((m) => m.isPlaying && m.team === actorId).map((m) => m.userId);
+  }
+  return [actorId];
 }
 function parseRoom(raw) {
   if (!raw) return null;
@@ -1576,6 +1853,9 @@ var gameManager = {
       dirty = true;
     }
     if (dirty) {
+      if (room.phase === "gameover" && !room.statsRecorded) {
+        await recordMatchAndStatsIfNeeded(room);
+      }
       await saveRoom(room);
     }
     const allCats = await db.listCategories();
@@ -1935,6 +2215,8 @@ var gameManager = {
             room.roundNumber = 1;
             room.activeQuestion = null;
             room.phase = "playing";
+            room.matchId = generateId("mt");
+            room.statsRecorded = false;
             const firstLabel = getActorLabel(room, room.turnOrder[0]);
             emitBanner(room, `Das Spiel startet! ${firstLabel} beginnt.`, "info");
             break;
@@ -2013,8 +2295,13 @@ var gameManager = {
               aq.deadlineMs = nowMs + RESOLVED_DISPLAY_MS;
               aq.statusMessage = `Richtig! +${aq.points} Punkte f\xFCr ${aq.actorLabel}.`;
               emitBanner(room, `${aq.actorLabel} antwortet richtig (+${aq.points})!`, "success");
+              await db.incrementUserStats(member.userId, {
+                questionsCorrect: 1,
+                stealsWon: aq.isSteal ? 1 : 0
+              });
             } else {
               processWrongOutcome(room, aq, answer, member.name, false, nowMs);
+              await db.incrementUserStats(member.userId, { questionsWrong: 1 });
             }
             break;
           }
@@ -2079,6 +2366,18 @@ var gameManager = {
                 `Host hat daf\xFCr entschieden! Challenge f\xFCr ${aq.actorLabel} angenommen (+${aq.points}).`,
                 "success"
               );
+              const submitter = room.members.find((m) => m.name === aq.lastSubmittedByName);
+              const targetIds = getTargetUserIdsForActor(room, aq.actorId, submitter?.userId);
+              await Promise.all(
+                targetIds.map(
+                  (uid) => db.incrementUserStats(uid, {
+                    challengesWon: 1,
+                    questionsCorrect: 1,
+                    questionsWrong: -1,
+                    stealsWon: aq.isSteal ? 1 : 0
+                  })
+                )
+              );
             } else {
               setActorChallengeAvailable(room, aq.actorId, false);
               aq.stage = "challenge_result";
@@ -2090,6 +2389,11 @@ var gameManager = {
                 room,
                 `Host hat dagegen entschieden! Challenge von ${aq.actorLabel} abgelehnt.`,
                 "error"
+              );
+              const submitter = room.members.find((m) => m.name === aq.lastSubmittedByName);
+              const targetIds = getTargetUserIdsForActor(room, aq.actorId, submitter?.userId);
+              await Promise.all(
+                targetIds.map((uid) => db.incrementUserStats(uid, { challengesLost: 1 }))
               );
             }
             break;
@@ -2174,6 +2478,9 @@ var gameManager = {
           }
           default:
             return { error: "Unbekannte Aktion.", status: 400 };
+        }
+        if (room.phase === "gameover" && !room.statsRecorded) {
+          await recordMatchAndStatsIfNeeded(room);
         }
         await saveRoom(room);
         return { room: buildSnapshotForUser(room, user.id, allCats, nowMs) };
@@ -2731,6 +3038,15 @@ async function handler(req, res) {
       sendJson(res, 200, { categories });
       return;
     }
+    if (pathname === "/api/leaderboard" && method === "GET") {
+      const [leaderboard, myStats, recentMatches] = await Promise.all([
+        db.getLeaderboard(25),
+        db.getUserStats(user.id),
+        db.listRecentMatches(20)
+      ]);
+      sendJson(res, 200, { leaderboard, myStats, recentMatches });
+      return;
+    }
     if (pathname === "/api/rooms" && method === "POST") {
       const code = await gameManager.createRoomForUser(user);
       sendJson(res, 201, { code });
@@ -2812,6 +3128,11 @@ async function handler(req, res) {
         });
         return;
       }
+      if (pathname === "/api/admin/audit" && method === "GET") {
+        const logs = await db.listAuditLogs(60);
+        sendJson(res, 200, { logs });
+        return;
+      }
       const reportResolveMatch = pathname.match(/^\/api\/admin\/reports\/([^/]+)\/resolve$/);
       if (reportResolveMatch && method === "POST") {
         const reportId = sanitizeString(reportResolveMatch[1], 64);
@@ -2863,6 +3184,12 @@ async function handler(req, res) {
           }
         }
         const resolved = await db.markReportResolved(reportId, decision, user, note);
+        await db.addAuditLog({
+          action: "report_resolve",
+          actor: user,
+          targetLabel: `${report.reportedName} (@${report.reportedUsername})`,
+          details: `Entscheidung: ${decision}${note ? ` \u2014 ${note}` : ""}`
+        });
         const openReportCount = await db.countOpenReports();
         sendJson(res, 200, { report: resolved, openReportCount });
         return;
@@ -2949,26 +3276,58 @@ async function handler(req, res) {
             }
             updatedUser = result.user;
             await gameManager.syncMemberProfile(updatedUser);
+            if (updates.role !== void 0 && updates.role !== targetPub.role) {
+              await db.addAuditLog({
+                action: "role_change",
+                actor: user,
+                targetLabel: `${updatedUser.name} (@${updatedUser.username})`,
+                details: `Rolle: ${targetPub.role} \u2192 ${updates.role}`
+              });
+            }
+            if (updates.unban) {
+              await db.addAuditLog({
+                action: "user_unban",
+                actor: user,
+                targetLabel: `${updatedUser.name} (@${updatedUser.username})`,
+                details: "Sperre aufgehoben"
+              });
+            }
           }
           if (typeof body.warnReason === "string" && body.warnReason.trim().length > 0) {
+            const cleanWarn = sanitizeString(body.warnReason, 300);
             const warned = await db.issueWarning(
               id,
-              sanitizeString(body.warnReason, 300),
+              cleanWarn,
               `${user.name} (${user.role})`
             );
-            if (warned) updatedUser = warned;
+            if (warned) {
+              updatedUser = warned;
+              await db.addAuditLog({
+                action: "user_warn",
+                actor: user,
+                targetLabel: `${updatedUser.name} (@${updatedUser.username})`,
+                details: `Verwarnung: ${cleanWarn}`
+              });
+            }
           }
           if (body.banMode === "temp" || body.banMode === "perm") {
             const banReason = sanitizeString(body.banReason, 300) || "Sperre durch Administration.";
             const durationHours = Number(body.durationHours);
+            const safeHours = Number.isFinite(durationHours) ? durationHours : 24;
             const banned = await db.applyBan(id, {
               permanent: body.banMode === "perm",
-              durationHours: Number.isFinite(durationHours) ? durationHours : 24,
+              durationHours: safeHours,
               reason: banReason
             });
             if (banned) {
               updatedUser = banned;
               await gameManager.forceRemoveBannedUser(id);
+              await db.addAuditLog({
+                action: "user_ban",
+                actor: user,
+                targetLabel: `${updatedUser.name} (@${updatedUser.username})`,
+                details: body.banMode === "perm" ? `Permanente Sperre \u2014 ${banReason}` : `Tempor\xE4re Sperre (${Math.round(safeHours)} Std.) \u2014 ${banReason}`
+              });
             }
           }
           sendJson(res, 200, { user: updatedUser });
@@ -2989,6 +3348,12 @@ async function handler(req, res) {
             return;
           }
           await gameManager.forceRemoveBannedUser(id);
+          await db.addAuditLog({
+            action: "user_delete",
+            actor: user,
+            targetLabel: `${targetPub.name} (@${targetPub.username})`,
+            details: "Account dauerhaft gel\xF6scht"
+          });
           sendJson(res, 200, { ok: true });
           return;
         }
@@ -3023,14 +3388,50 @@ async function handler(req, res) {
           return;
         }
         if (method === "DELETE") {
+          const catsBefore = await db.listCategories();
+          const targetCat = catsBefore.find((c) => c.id === id);
           const ok = await db.deleteCategory(id);
           if (!ok) {
             sendJson(res, 404, { error: "Kategorie nicht gefunden." });
             return;
           }
+          await db.addAuditLog({
+            action: "category_delete",
+            actor: user,
+            targetLabel: targetCat?.name ?? id,
+            details: "Kategorie samt zugeh\xF6rigen Fragen gel\xF6scht"
+          });
           sendJson(res, 200, { ok: true });
           return;
         }
+      }
+      if (pathname === "/api/admin/export-questions" && method === "GET") {
+        const exported = await db.exportQuestionBank();
+        sendJson(res, 200, exported);
+        return;
+      }
+      if (pathname === "/api/admin/import-questions" && method === "POST") {
+        if (!await checkRateLimit("qimport", user.id, 10, 10 * 60)) {
+          sendJson(res, 429, { error: "Zu viele Importe in kurzer Zeit. Bitte kurz warten." });
+          return;
+        }
+        const body = await readJsonBody(req, 1024 * 1024);
+        if (!Array.isArray(body.questions) && !Array.isArray(body.categories)) {
+          sendJson(res, 400, { error: "Ung\xFCltiges JSON-Format. Erwartet \u201Ecategories\u201C und/oder \u201Equestions\u201C." });
+          return;
+        }
+        const result = await db.importQuestionBank({
+          categories: Array.isArray(body.categories) ? body.categories : void 0,
+          questions: Array.isArray(body.questions) ? body.questions : void 0
+        });
+        await db.addAuditLog({
+          action: "questions_import",
+          actor: user,
+          targetLabel: "Fragebank",
+          details: `${result.importedQuestions} Fragen, ${result.importedCategories} Kategorien importiert (${result.skipped} \xFCbersprungen)`
+        });
+        sendJson(res, 200, result);
+        return;
       }
       if (pathname === "/api/admin/questions" && method === "POST") {
         const body = await readJsonBody(req);

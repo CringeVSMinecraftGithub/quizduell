@@ -9,6 +9,7 @@ import { LobbyView } from './components/LobbyView';
 import { GameBoardView } from './components/GameBoardView';
 import { GameOverView } from './components/GameOverView';
 import { SettingsModal } from './components/SettingsModal';
+import { LeaderboardModal } from './components/LeaderboardModal';
 
 interface ToastState {
   message: string;
@@ -37,6 +38,7 @@ export default function App() {
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [ackLoading, setAckLoading] = useState(false);
 
   const prevStageRef = useRef<string | null>(null);
@@ -91,6 +93,7 @@ export default function App() {
     setUser(null);
     setOpenReportCount(0);
     setSettingsOpen(false);
+    setLeaderboardOpen(false);
     setBanNotice(reason);
   }, []);
 
@@ -396,6 +399,7 @@ export default function App() {
     setOpenReportCount(0);
     setBanNotice(null);
     setSettingsOpen(false);
+    setLeaderboardOpen(false);
   }, []);
 
   const handleAckWarnings = useCallback(async () => {
@@ -455,6 +459,7 @@ export default function App() {
           openReportCount={openReportCount}
           onEnterRoom={(code) => void handleEnterRoom(code)}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenLeaderboard={() => setLeaderboardOpen(true)}
           onLogout={() => void handleLogout()}
         />
       ) : room.phase === 'lobby' ? (
@@ -478,6 +483,7 @@ export default function App() {
           user={user}
           room={room}
           send={handleSendProp}
+          onOpenLeaderboard={() => setLeaderboardOpen(true)}
           onLeave={() => void handleLeaveRoom()}
         />
       )}
@@ -490,6 +496,10 @@ export default function App() {
           onClose={() => setSettingsOpen(false)}
           onUserUpdated={(updated) => setUser(updated)}
         />
+      )}
+
+      {user && leaderboardOpen && (
+        <LeaderboardModal user={user} onClose={() => setLeaderboardOpen(false)} />
       )}
 
       {user && unacknowledgedWarnings.length > 0 && (
