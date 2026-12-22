@@ -2546,7 +2546,10 @@ async function handler(req, res) {
         sendJson(res, result.status ?? 404, { error: result.error });
         return;
       }
-      sendJson(res, 200, { room: result.room });
+      sendJson(res, 200, {
+        room: result.room,
+        warnings: user.warnings
+      });
       return;
     }
     const roomJoinMatch = pathname.match(/^\/api\/rooms\/(\d{6})\/join$/);
@@ -2556,7 +2559,7 @@ async function handler(req, res) {
         sendJson(res, result.status ?? 400, { error: result.error });
         return;
       }
-      sendJson(res, 200, { room: result.room });
+      sendJson(res, 200, { room: result.room, warnings: user.warnings });
       return;
     }
     const roomActionMatch = pathname.match(/^\/api\/rooms\/(\d{6})\/action$/);
@@ -2571,7 +2574,7 @@ async function handler(req, res) {
         sendJson(res, 200, { left: true });
         return;
       }
-      sendJson(res, 200, { room: result.room });
+      sendJson(res, 200, { room: result.room, warnings: user.warnings });
       return;
     }
     const roomExistsMatch = pathname.match(/^\/api\/rooms\/([^/]+)$/);

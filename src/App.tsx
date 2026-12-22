@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import type { PublicUser, RoomSnapshot } from './types';
+import type { PublicUser, RoomSnapshot, UserWarning } from './types';
 import { apiFetch } from './lib/api';
 import { playSound } from './lib/sound';
 import { AuthView } from './components/AuthView';
@@ -15,10 +15,16 @@ interface ToastState {
   tone: 'error' | 'success' | 'info';
 }
 
-function isAccountBanError(status: number, message: string): boolean {
+function isAccountBanError(status: number, message: string, bannedFlag?: boolean): boolean {
+  if (bannedFlag === true) return true;
   if (status !== 403) return false;
   if (message.includes('Raum')) return false;
-  return /account ist .*gesperrt|dauerhaft gesperrt|temporär gesperrt/i.test(message);
+  return /dein account wurde .*gesperrt|account ist .*gesperrt|permanent gesperrt|dauerhaft gesperrt|temporär gesperrt/i.test(message);
+}
+
+function warningsSignature(warnings: UserWarning[] | undefined): string {
+  if (!warnings || warnings.length === 0) return '';
+  return warnings.map((w) => `${w.id}:${w.acknowledged ? 1 : 0}`).join('|');
 }
 
 export default function App() {
@@ -38,6 +44,7 @@ export default function App() {
   const currentRoomCodeRef = useRef<string | null>(null);
   const phaseRef = useRef<string | null>(null);
   const pollInFlightRef = useRef(false);
+  const ackedWarningIdsRef = useRef<Set<string>>(new Set());
 
   const showToast = useCallback((message: string, tone: ToastState['tone'] = 'error') => {
     setToast({ message, tone });
@@ -46,9 +53,23 @@ export default function App() {
     }, 3500);
   }, []);
 
+  const syncWarnings = useCallback((incoming?: UserWarning[]) => {
+    if (!incoming) return;
+    const merged = incoming.map((w) =>
+      ackedWarningIdsRef.current.has(w.id) ? { ...w, acknowledged: true } : w
+    );
+    const nextSig = warningsSignature(merged);
+    setUser((curr) => {
+      if (!curr) return curr;
+      if (warningsSignature(curr.warnings) === nextSig) return curr;
+      return { ...curr, warnings: merged };
+    });
+  }, []);
+
   const forceLogoutBanned = useCallback((reason: string) => {
     currentRoomCodeRef.current = null;
     phaseRef.current = null;
+    pollInFlightRef.current = false;
     setRoom(null);
     setActiveRoomCode(null);
     setUser(null);
@@ -100,6 +121,7 @@ export default function App() {
           setBanNotice(res.data.banNotice);
         }
         if (res.data.user) {
+          ackedWarningIdsRef.current.clear();
           setUser(res.data.user);
           setActiveRoomCode(res.data.activeRoomCode);
         }
@@ -112,6 +134,90 @@ export default function App() {
       active = false;
     };
   }, [showToast]);
+
+  // Lightweight live check on StartScreen (detects instant bans, warnings, role changes & report counts)
+  useEffect(() => {
+    if (!authChecked || !user || room?.code) return;
+
+    let cancelled = false;
+    let inFlight = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+
+    const checkSession = async () => {
+      if (cancelled || currentRoomCodeRef.current) return;
+      if (document.visibilityState === 'visible' && !inFlight) {
+        inFlight = true;
+        const res = await apiFetch<{
+          user: PublicUser | null;
+          activeRoomCode: string | null;
+          hasAdmin: boolean;
+          openReportCount?: number;
+          banNotice?: string;
+        }>('/api/auth/me');
+        inFlight = false;
+
+        if (cancelled || currentRoomCodeRef.current) return;
+
+        if (res.ok) {
+          setHasAdmin(Boolean(res.data.hasAdmin));
+          if (res.data.banNotice) {
+            forceLogoutBanned(res.data.banNotice);
+            return;
+          }
+          if (!res.data.user) {
+            setUser(null);
+            setActiveRoomCode(null);
+            setOpenReportCount(0);
+            setSettingsOpen(false);
+            return;
+          }
+          setOpenReportCount(res.data.openReportCount ?? 0);
+          setActiveRoomCode(res.data.activeRoomCode);
+          const fresh = res.data.user;
+          const mergedWarnings = fresh.warnings.map((w) =>
+            ackedWarningIdsRef.current.has(w.id) ? { ...w, acknowledged: true } : w
+          );
+          setUser((curr) => {
+            if (!curr) return { ...fresh, warnings: mergedWarnings };
+            if (
+              curr.name === fresh.name &&
+              curr.role === fresh.role &&
+              curr.avatarUrl === fresh.avatarUrl &&
+              warningsSignature(curr.warnings) === warningsSignature(mergedWarnings)
+            ) {
+              return curr;
+            }
+            return { ...fresh, warnings: mergedWarnings };
+          });
+        } else if (isAccountBanError(res.status, res.error, res.banned)) {
+          forceLogoutBanned(res.error);
+          return;
+        }
+      }
+
+      if (!cancelled) {
+        timerId = setTimeout(() => void checkSession(), 2000);
+      }
+    };
+
+    timerId = setTimeout(() => void checkSession(), 2000);
+
+    const onWake = () => {
+      if (document.visibilityState === 'visible' && timerId) {
+        clearTimeout(timerId);
+        void checkSession();
+      }
+    };
+    document.addEventListener('visibilitychange', onWake);
+    window.addEventListener('focus', onWake);
+
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', onWake);
+      window.removeEventListener('focus', onWake);
+    };
+  }, [authChecked, user?.id, room?.code, forceLogoutBanned]);
 
   // Adaptive fast polling while inside a room (replaces WebSockets for Vercel Serverless)
   useEffect(() => {
@@ -126,15 +232,18 @@ export default function App() {
 
       if (document.visibilityState === 'visible' && !pollInFlightRef.current) {
         pollInFlightRef.current = true;
-        const res = await apiFetch<{ room: RoomSnapshot }>(`/api/rooms/${code}/state`);
+        const res = await apiFetch<{ room: RoomSnapshot; warnings?: UserWarning[] }>(
+          `/api/rooms/${code}/state`
+        );
         pollInFlightRef.current = false;
 
         if (cancelled || currentRoomCodeRef.current !== code) return;
 
         if (res.ok && res.data.room) {
+          syncWarnings(res.data.warnings);
           applyRoomSnapshot(res.data.room);
         } else if (!res.ok) {
-          if (isAccountBanError(res.status, res.error)) {
+          if (isAccountBanError(res.status, res.error, res.banned)) {
             forceLogoutBanned(res.error);
             return;
           }
@@ -150,11 +259,11 @@ export default function App() {
       }
 
       const phase = phaseRef.current;
-      const delay = phase === 'playing' ? 700 : phase === 'lobby' ? 1400 : 3000;
+      const delay = phase === 'playing' ? 700 : phase === 'lobby' ? 1000 : 2000;
       timerId = setTimeout(() => void pollOnce(), delay);
     };
 
-    const initialDelay = phaseRef.current === 'playing' ? 700 : 1200;
+    const initialDelay = phaseRef.current === 'playing' ? 700 : 1000;
     timerId = setTimeout(() => void pollOnce(), initialDelay);
 
     const onVisibility = () => {
@@ -164,29 +273,32 @@ export default function App() {
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onVisibility);
 
     return () => {
       cancelled = true;
       if (timerId) clearTimeout(timerId);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onVisibility);
     };
-  }, [user, room?.code, applyRoomSnapshot, showToast, forceLogoutBanned]);
+  }, [user?.id, room?.code, applyRoomSnapshot, showToast, forceLogoutBanned, syncWarnings]);
 
   const sendAction = useCallback(
     async (payload: Record<string, unknown>) => {
       const code = currentRoomCodeRef.current;
       if (!code) return;
 
-      const res = await apiFetch<{ room?: RoomSnapshot; left?: boolean }>(
-        `/api/rooms/${code}/action`,
-        {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        }
-      );
+      const res = await apiFetch<{
+        room?: RoomSnapshot;
+        left?: boolean;
+        warnings?: UserWarning[];
+      }>(`/api/rooms/${code}/action`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
 
       if (!res.ok) {
-        if (isAccountBanError(res.status, res.error)) {
+        if (isAccountBanError(res.status, res.error, res.banned)) {
           forceLogoutBanned(res.error);
           return;
         }
@@ -202,29 +314,37 @@ export default function App() {
         return;
       }
 
+      if (res.data.warnings) {
+        syncWarnings(res.data.warnings);
+      }
+
       if (res.data.room) {
         applyRoomSnapshot(res.data.room);
       }
     },
-    [applyRoomSnapshot, showToast, forceLogoutBanned]
+    [applyRoomSnapshot, showToast, forceLogoutBanned, syncWarnings]
   );
 
   const handleEnterRoom = useCallback(
     async (code: string) => {
-      const res = await apiFetch<{ room: RoomSnapshot }>(`/api/rooms/${code}/join`, {
-        method: 'POST',
-      });
+      const res = await apiFetch<{ room: RoomSnapshot; warnings?: UserWarning[] }>(
+        `/api/rooms/${code}/join`,
+        { method: 'POST' }
+      );
       if (!res.ok) {
-        if (isAccountBanError(res.status, res.error)) {
+        if (isAccountBanError(res.status, res.error, res.banned)) {
           forceLogoutBanned(res.error);
           return;
         }
         showToast(res.error);
         return;
       }
+      if (res.data.warnings) {
+        syncWarnings(res.data.warnings);
+      }
       applyRoomSnapshot(res.data.room);
     },
-    [applyRoomSnapshot, showToast, forceLogoutBanned]
+    [applyRoomSnapshot, showToast, forceLogoutBanned, syncWarnings]
   );
 
   const handleLeaveRoom = useCallback(async () => {
@@ -244,6 +364,7 @@ export default function App() {
   const handleLogout = useCallback(async () => {
     currentRoomCodeRef.current = null;
     phaseRef.current = null;
+    ackedWarningIdsRef.current.clear();
     await apiFetch('/api/auth/logout', { method: 'POST' });
     setUser(null);
     setRoom(null);
@@ -254,6 +375,8 @@ export default function App() {
   }, []);
 
   const handleAckWarnings = useCallback(async () => {
+    const currentUnacked = user?.warnings?.filter((w) => !w.acknowledged) ?? [];
+    currentUnacked.forEach((w) => ackedWarningIdsRef.current.add(w.id));
     setAckLoading(true);
     const res = await apiFetch<{ user: PublicUser }>('/api/account/warnings/ack', {
       method: 'POST',
@@ -261,10 +384,13 @@ export default function App() {
     setAckLoading(false);
     if (res.ok) {
       setUser(res.data.user);
+    } else if (isAccountBanError(res.status, res.error, res.banned)) {
+      forceLogoutBanned(res.error);
     } else {
+      currentUnacked.forEach((w) => ackedWarningIdsRef.current.delete(w.id));
       showToast(res.error);
     }
-  }, [showToast]);
+  }, [user?.warnings, showToast, forceLogoutBanned]);
 
   const handleSendProp = useCallback(
     (msg: Record<string, unknown>) => {
@@ -290,6 +416,7 @@ export default function App() {
           hasAdmin={hasAdmin}
           banNotice={banNotice}
           onAuthenticated={(u, roomCode, reportsCount = 0) => {
+            ackedWarningIdsRef.current.clear();
             setBanNotice(null);
             setUser(u);
             setActiveRoomCode(roomCode);

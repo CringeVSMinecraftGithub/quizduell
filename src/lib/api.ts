@@ -1,7 +1,7 @@
 export async function apiFetch<T>(
   url: string,
   options: RequestInit = {}
-): Promise<{ ok: true; data: T } | { ok: false; status: number; error: string }> {
+): Promise<{ ok: true; data: T } | { ok: false; status: number; error: string; banned?: boolean }> {
   try {
     const res = await fetch(url, {
       ...options,
@@ -25,6 +25,7 @@ export async function apiFetch<T>(
         error:
           serverMsg ??
           `Serverfehler (HTTP ${res.status}). Bitte prüfe die Vercel-Logs oder die Upstash-Verbindung.`,
+        banned: json.banned === true,
       };
     }
     if (!isJson) {

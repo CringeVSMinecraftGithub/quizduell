@@ -579,7 +579,10 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
         sendJson(res, result.status ?? 404, { error: result.error });
         return;
       }
-      sendJson(res, 200, { room: result.room });
+      sendJson(res, 200, {
+        room: result.room,
+        warnings: user.warnings,
+      });
       return;
     }
 
@@ -590,7 +593,7 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
         sendJson(res, result.status ?? 400, { error: result.error });
         return;
       }
-      sendJson(res, 200, { room: result.room });
+      sendJson(res, 200, { room: result.room, warnings: user.warnings });
       return;
     }
 
@@ -606,7 +609,7 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
         sendJson(res, 200, { left: true });
         return;
       }
-      sendJson(res, 200, { room: result.room });
+      sendJson(res, 200, { room: result.room, warnings: user.warnings });
       return;
     }
 
