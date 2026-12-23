@@ -177,6 +177,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Override unlayered flag-icons .fi defaults (width: 1.333em; display: inline-block) */
+.fi.question-flag {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .buzz-active,
   .anim-modal-pop,

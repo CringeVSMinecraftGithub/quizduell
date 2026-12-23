@@ -643,9 +643,20 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
 
     const roomStateMatch = pathname.match(/^\/api\/rooms\/(\d{6})\/state$/);
     if (roomStateMatch && method === 'GET') {
-      const result = await gameManager.getRoomSnapshot(roomStateMatch[1], user);
+      const sinceRaw = new URL(req.url ?? '/', 'http://localhost').searchParams.get('sinceVersion');
+      const sinceParsed = sinceRaw !== null && /^\d+$/.test(sinceRaw) ? Number(sinceRaw) : undefined;
+      const result = await gameManager.getRoomSnapshot(roomStateMatch[1], user, sinceParsed);
       if (result.error) {
         sendJson(res, result.status ?? 404, { error: result.error });
+        return;
+      }
+      if (result.unchanged) {
+        sendJson(res, 200, {
+          unchanged: true,
+          version: result.version,
+          serverTimeMs: result.serverTimeMs,
+          warnings: user.warnings,
+        });
         return;
       }
       sendJson(res, 200, {

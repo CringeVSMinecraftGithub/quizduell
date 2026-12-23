@@ -190,6 +190,7 @@ export interface RoomRankingEntry {
 
 export interface RoomSnapshot {
   code: string;
+  version?: number;
   phase: RoomPhase;
   hostUserId: string;
   hostName: string;

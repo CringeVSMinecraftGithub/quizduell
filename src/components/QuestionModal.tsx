@@ -97,7 +97,7 @@ export function QuestionModal({ user, room, nowMs, send }: QuestionModalProps) {
         {aq.deadlineMs && aq.stage !== 'challenge' && (
           <div className="absolute top-0 left-0 right-0 h-1.5 bg-slate-950/60 overflow-hidden rounded-t-2xl">
             <div
-              className={`h-full transition-[width] duration-150 ease-linear ${
+              className={`h-full transition-[width] duration-100 ease-linear ${
                 isChallengeApproved || (aq.stage === 'resolved' && aq.lastWasCorrect)
                   ? 'bg-emerald-400'
                   : isChallengeRejected || aq.stage === 'buzz_open' || (remainingSec !== null && remainingSec <= 5)
@@ -138,15 +138,15 @@ export function QuestionModal({ user, room, nowMs, send }: QuestionModalProps) {
           </div>
         </div>
 
-        {/* Center Question Prompt + Optional Flag / Image */}
-        <div className="text-center px-1 sm:px-6 mb-5 sm:mb-6 space-y-4">
+        {/* Center Question Prompt + Optional Large Flag / Image */}
+        <div className="text-center px-1 sm:px-6 mb-5 sm:mb-6 space-y-4 sm:space-y-5">
           <h2 className="text-xl sm:text-3xl md:text-4xl font-extrabold uppercase tracking-wide text-white leading-tight [text-wrap:balance] drop-shadow-[0_2px_10px_rgba(0,0,0,0.4)]">
             {aq.prompt}
           </h2>
           {aq.flagCode && /^[a-z]{2}$/.test(aq.flagCode) ? (
-            <div className="w-44 h-[132px] sm:w-56 sm:h-[168px] mx-auto rounded-xl overflow-hidden border-2 border-sky-300/65 shadow-[0_12px_36px_rgba(0,0,0,0.55)] bg-[#060c1a]">
+            <div className="w-full max-w-[340px] sm:max-w-[440px] md:max-w-[520px] aspect-[4/3] mx-auto rounded-2xl overflow-hidden border-2 border-sky-300/75 shadow-[0_16px_48px_rgba(0,0,0,0.62)] bg-[#060c1a]">
               <span
-                className={`fi fi-${aq.flagCode} block w-full h-full bg-cover bg-center`}
+                className={`fi fi-${aq.flagCode} question-flag`}
                 role="img"
                 aria-label="Länderflagge"
               />
@@ -156,7 +156,7 @@ export function QuestionModal({ user, room, nowMs, send }: QuestionModalProps) {
               <img
                 src={aq.imageUrl}
                 alt="Fragebild"
-                className="max-h-48 sm:max-h-56 rounded-xl border-2 border-sky-300/50 object-contain shadow-[0_12px_36px_rgba(0,0,0,0.5)] bg-[#060c1a]"
+                className="w-full max-w-[340px] sm:max-w-[440px] md:max-w-[520px] max-h-72 sm:max-h-80 rounded-2xl border-2 border-sky-300/60 object-contain shadow-[0_16px_48px_rgba(0,0,0,0.55)] bg-[#060c1a]"
               />
             </div>
           ) : null}

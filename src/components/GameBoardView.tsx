@@ -41,10 +41,14 @@ export function GameBoardView({ user, room, send, onLeave, onToast }: GameBoardV
     setNowMs(room.serverTimeMs);
   }, [room.serverTimeMs]);
 
+  // Only run smooth 100ms tick loop while a question deadline is actively counting down
+  const hasActiveDeadline = Boolean(room.activeQuestion?.deadlineMs);
   useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now() + clockOffsetRef.current), 120);
+    if (!hasActiveDeadline) return;
+    setNowMs(Date.now() + clockOffsetRef.current);
+    const id = setInterval(() => setNowMs(Date.now() + clockOffsetRef.current), 100);
     return () => clearInterval(id);
-  }, []);
+  }, [hasActiveDeadline]);
 
   const isHost = room.hostUserId === user.id;
   const me = room.members.find((m) => m.userId === user.id);

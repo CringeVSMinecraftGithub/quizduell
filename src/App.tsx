@@ -44,7 +44,9 @@ export default function App() {
   const prevStageRef = useRef<string | null>(null);
   const prevPhaseRef = useRef<string | null>(null);
   const currentRoomCodeRef = useRef<string | null>(null);
+  const lastAppliedVersionRef = useRef<number>(-1);
   const phaseRef = useRef<string | null>(null);
+  const hasActiveQuestionRef = useRef<boolean>(false);
   const pollInFlightRef = useRef(false);
   const ackedWarningIdsRef = useRef<Set<string>>(new Set());
   const pendingJoinCodeRef = useRef<string | null>(null);
@@ -86,7 +88,9 @@ export default function App() {
 
   const forceLogoutBanned = useCallback((reason: string) => {
     currentRoomCodeRef.current = null;
+    lastAppliedVersionRef.current = -1;
     phaseRef.current = null;
+    hasActiveQuestionRef.current = false;
     pollInFlightRef.current = false;
     setRoom(null);
     setActiveRoomCode(null);
@@ -98,10 +102,26 @@ export default function App() {
   }, []);
 
   const applyRoomSnapshot = useCallback((snap: RoomSnapshot) => {
+    const incomingVer = typeof snap.version === 'number' ? snap.version : 0;
+    if (
+      currentRoomCodeRef.current === snap.code &&
+      incomingVer > 0 &&
+      lastAppliedVersionRef.current > incomingVer
+    ) {
+      // Ignore stale out-of-order response from an older poll
+      return;
+    }
+    if (currentRoomCodeRef.current !== snap.code) {
+      lastAppliedVersionRef.current = incomingVer;
+    } else if (incomingVer >= lastAppliedVersionRef.current) {
+      lastAppliedVersionRef.current = incomingVer;
+    }
+
     setRoom(snap);
     setActiveRoomCode(snap.code);
     currentRoomCodeRef.current = snap.code;
     phaseRef.current = snap.phase;
+    hasActiveQuestionRef.current = Boolean(snap.activeQuestion);
 
     // Play sound cues on state transitions
     const stage = snap.activeQuestion?.stage ?? null;
@@ -238,52 +258,77 @@ export default function App() {
     };
   }, [authChecked, user?.id, room?.code, forceLogoutBanned]);
 
-  // Adaptive fast polling while inside a room (replaces WebSockets for Vercel Serverless)
+  // Adaptive versioned delta-polling while inside a room (fast, minimal bandwidth, zero WebSockets)
   useEffect(() => {
     if (!user || !room?.code) return;
 
     const code = room.code;
     let cancelled = false;
     let timerId: ReturnType<typeof setTimeout> | null = null;
+    let consecutiveErrors = 0;
+
+    const computeDelay = () => {
+      const phase = phaseRef.current;
+      if (phase === 'playing') return hasActiveQuestionRef.current ? 450 : 750;
+      if (phase === 'lobby') return 950;
+      return 2500;
+    };
 
     const pollOnce = async () => {
       if (cancelled || currentRoomCodeRef.current !== code) return;
 
       if (document.visibilityState === 'visible' && !pollInFlightRef.current) {
         pollInFlightRef.current = true;
-        const res = await apiFetch<{ room: RoomSnapshot; warnings?: UserWarning[] }>(
-          `/api/rooms/${code}/state`
-        );
+        const sinceParam =
+          lastAppliedVersionRef.current > 0
+            ? `?sinceVersion=${lastAppliedVersionRef.current}`
+            : '';
+        const res = await apiFetch<{
+          room?: RoomSnapshot;
+          unchanged?: boolean;
+          version?: number;
+          serverTimeMs?: number;
+          warnings?: UserWarning[];
+        }>(`/api/rooms/${code}/state${sinceParam}`);
         pollInFlightRef.current = false;
 
         if (cancelled || currentRoomCodeRef.current !== code) return;
 
-        if (res.ok && res.data.room) {
+        if (res.ok) {
+          consecutiveErrors = 0;
           syncWarnings(res.data.warnings);
-          applyRoomSnapshot(res.data.room);
-        } else if (!res.ok) {
+          if (res.data.room) {
+            applyRoomSnapshot(res.data.room);
+          } else if (res.data.unchanged && typeof res.data.version === 'number') {
+            if (res.data.version > lastAppliedVersionRef.current) {
+              lastAppliedVersionRef.current = res.data.version;
+            }
+          }
+        } else {
           if (isAccountBanError(res.status, res.error, res.banned)) {
             forceLogoutBanned(res.error);
             return;
           }
           if (res.status === 404 || res.status === 403) {
             currentRoomCodeRef.current = null;
+            lastAppliedVersionRef.current = -1;
             phaseRef.current = null;
+            hasActiveQuestionRef.current = false;
             setRoom(null);
             setActiveRoomCode(null);
             showToast(res.error);
             return;
           }
+          consecutiveErrors = Math.min(4, consecutiveErrors + 1);
         }
       }
 
-      const phase = phaseRef.current;
-      const delay = phase === 'playing' ? 700 : phase === 'lobby' ? 1000 : 2000;
+      const baseDelay = computeDelay();
+      const delay = consecutiveErrors > 0 ? Math.min(4000, baseDelay * (consecutiveErrors + 1)) : baseDelay;
       timerId = setTimeout(() => void pollOnce(), delay);
     };
 
-    const initialDelay = phaseRef.current === 'playing' ? 700 : 1000;
-    timerId = setTimeout(() => void pollOnce(), initialDelay);
+    timerId = setTimeout(() => void pollOnce(), computeDelay());
 
     const onVisibility = () => {
       if (document.visibilityState === 'visible' && timerId) {
@@ -327,7 +372,9 @@ export default function App() {
 
       if (res.data.left) {
         currentRoomCodeRef.current = null;
+        lastAppliedVersionRef.current = -1;
         phaseRef.current = null;
+        hasActiveQuestionRef.current = false;
         setRoom(null);
         setActiveRoomCode(null);
         return;
@@ -377,7 +424,9 @@ export default function App() {
   const handleLeaveRoom = useCallback(async () => {
     const code = currentRoomCodeRef.current;
     currentRoomCodeRef.current = null;
+    lastAppliedVersionRef.current = -1;
     phaseRef.current = null;
+    hasActiveQuestionRef.current = false;
     setRoom(null);
     setActiveRoomCode(null);
     if (code) {
@@ -390,7 +439,9 @@ export default function App() {
 
   const handleLogout = useCallback(async () => {
     currentRoomCodeRef.current = null;
+    lastAppliedVersionRef.current = -1;
     phaseRef.current = null;
+    hasActiveQuestionRef.current = false;
     ackedWarningIdsRef.current.clear();
     await apiFetch('/api/auth/logout', { method: 'POST' });
     setUser(null);

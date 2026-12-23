@@ -600,6 +600,7 @@ function buildSnapshotForUser(
 
   return {
     code: room.code,
+    version: room.version ?? 1,
     phase: room.phase,
     hostUserId: room.hostUserId,
     hostName: host?.name ?? 'Host',
@@ -733,7 +734,18 @@ export const gameManager = {
     return code;
   },
 
-  async getRoomSnapshot(code: string, user: PublicUser): Promise<{ room?: RoomSnapshot; error?: string; status?: number }> {
+  async getRoomSnapshot(
+    code: string,
+    user: PublicUser,
+    sinceVersion?: number
+  ): Promise<{
+    room?: RoomSnapshot;
+    unchanged?: boolean;
+    version?: number;
+    serverTimeMs?: number;
+    error?: string;
+    status?: number;
+  }> {
     const room = await loadRoom(code);
     if (!room) return { error: `Raum „${code}“ existiert nicht.`, status: 404 };
 
@@ -758,6 +770,17 @@ export const gameManager = {
         await recordMatchAndStatsIfNeeded(room);
       }
       await saveRoom(room);
+    } else if (
+      typeof sinceVersion === 'number' &&
+      Number.isFinite(sinceVersion) &&
+      (room.version ?? 1) === sinceVersion
+    ) {
+      // Fast path: room unchanged, skip category fetch & full snapshot serialization
+      return {
+        unchanged: true,
+        version: room.version ?? 1,
+        serverTimeMs: nowMs,
+      };
     }
 
     const allCats = await db.listCategories();
