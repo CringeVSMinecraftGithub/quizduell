@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowRight, LogOut, Plus, Settings, Trophy } from 'lucide-react';
+import { ArrowRight, Globe2, LogOut, Plus, Settings, Trophy } from 'lucide-react';
 import type { PublicUser } from '../types';
 import { apiFetch } from '../lib/api';
 import { canViewModeration } from '../lib/roles';
 import { PlayerAvatar, RoleBadgeIcon } from '../lib/avatars';
 import { QuizDuellLogo } from './QuizDuellLogo';
 import { SoundToggleButton } from './SoundToggleButton';
+import { PublicRoomsModal } from './PublicRoomsModal';
 
 interface StartScreenProps {
   user: PublicUser;
@@ -29,6 +30,7 @@ export function StartScreen({
   const [joinCode, setJoinCode] = useState('');
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
+  const [publicRoomsOpen, setPublicRoomsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleCreateRoom() {
@@ -187,6 +189,14 @@ export function StartScreen({
                 <span>{joining ? 'Prüfe Code…' : 'Beitreten'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
+              <button
+                type="button"
+                onClick={() => setPublicRoomsOpen(true)}
+                className="w-full flex items-center justify-center gap-2 rounded-xl py-2.5 px-5 bg-[#060c1a] border border-sky-400/50 hover:border-sky-300 hover:bg-sky-950/45 text-sky-100 font-semibold text-sm cursor-pointer transition-colors min-h-[44px]"
+              >
+                <Globe2 className="w-4 h-4 text-sky-400" />
+                <span>Öffentliche Räume</span>
+              </button>
             </form>
           </section>
         </div>
@@ -197,6 +207,13 @@ export function StartScreen({
           </div>
         )}
       </main>
+
+      {publicRoomsOpen && (
+        <PublicRoomsModal
+          onClose={() => setPublicRoomsOpen(false)}
+          onJoinRoom={(code) => onEnterRoom(code)}
+        />
+      )}
     </div>
   );
 }

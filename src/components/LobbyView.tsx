@@ -623,7 +623,7 @@ export function LobbyView({ user, room, send, onLeave, onToast }: LobbyViewProps
                   </span>
                 </div>
                 <div className="grid grid-cols-5 gap-1.5">
-                  {[1, 2, 3, 4, 5].map((l) => (
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((l) => (
                     <button
                       key={l}
                       type="button"
@@ -637,6 +637,40 @@ export function LobbyView({ user, room, send, onLeave, onToast }: LobbyViewProps
                       {l}
                     </button>
                   ))}
+                </div>
+              </div>
+
+              {/* Room Visibility */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-sm font-medium text-slate-200">Raum-Sichtbarkeit</span>
+                  <span className="text-xs text-slate-400">
+                    {room.settings.isPublic !== false ? 'In der Liste sichtbar' : 'Nur per Code'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => send({ type: 'lobby:update_settings', isPublic: true })}
+                    className={`py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold border cursor-pointer transition-colors ${
+                      room.settings.isPublic !== false
+                        ? 'bg-[#1a4380] border-sky-400 text-white'
+                        : 'bg-[#060c1a] border-slate-700 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Öffentlich
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => send({ type: 'lobby:update_settings', isPublic: false })}
+                    className={`py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold border cursor-pointer transition-colors ${
+                      room.settings.isPublic === false
+                        ? 'bg-slate-800 border-slate-400 text-white'
+                        : 'bg-[#060c1a] border-slate-700 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Privat
+                  </button>
                 </div>
               </div>
 

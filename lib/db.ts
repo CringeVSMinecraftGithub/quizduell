@@ -55,6 +55,7 @@ const KEY_AVATARS = 'qd:avatars';
 const KEY_REPORTS = 'qd:reports';
 const KEY_CATEGORIES = 'qd:categories';
 const KEY_QUESTIONS = 'qd:questions';
+const KEY_QUESTION_USAGE = 'qd:question_usage';
 const KEY_STATS = 'qd:stats';
 const KEY_MATCHES = 'qd:matches';
 const KEY_AUDIT = 'qd:audit_log';
@@ -344,6 +345,21 @@ class RedisDatabase {
     return toPublicUser(user);
   }
 
+  public async deleteWarning(
+    targetUserId: string,
+    warningId: string
+  ): Promise<{ user?: PublicUser; removed?: UserWarning }> {
+    const store = getStore();
+    const user = await this.getUserById(targetUserId);
+    if (!user) return {};
+    const existing = Array.isArray(user.warnings) ? user.warnings : [];
+    const removed = existing.find((w) => w.id === warningId);
+    if (!removed) return {};
+    user.warnings = existing.filter((w) => w.id !== warningId);
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return { user: toPublicUser(user), removed };
+  }
+
   public async applyBan(
     targetUserId: string,
     opts: { permanent: boolean; durationHours?: number; reason: string }
@@ -566,6 +582,14 @@ class RedisDatabase {
     return report;
   }
 
+  public async deleteReport(reportId: string): Promise<ReportRecord | null> {
+    const store = getStore();
+    const report = await this.getReportById(reportId);
+    if (!report) return null;
+    await store.hdel(KEY_REPORTS, reportId);
+    return report;
+  }
+
   // --- Categories ---
   public async listCategories(): Promise<CategoryRecord[]> {
     await this.ensureSeeded();
@@ -642,6 +666,7 @@ class RedisDatabase {
     prompt: string;
     answer: string;
     acceptedAnswers: string[];
+    options?: string[];
     flagCode?: string;
     imageUrl?: string;
   }): Promise<QuestionRecord | null> {
@@ -651,6 +676,9 @@ class RedisDatabase {
     const deduped = Array.from(
       new Set([input.answer, ...input.acceptedAnswers].map((s) => s.trim()).filter(Boolean))
     );
+    const cleanOptions = Array.isArray(input.options)
+      ? Array.from(new Set(input.options.map((s) => s.trim()).filter(Boolean))).slice(0, 4)
+      : [];
     const q: QuestionRecord = {
       id: generateId('q'),
       categoryId: input.categoryId,
@@ -658,6 +686,7 @@ class RedisDatabase {
       prompt: input.prompt,
       answer: input.answer,
       acceptedAnswers: deduped,
+      ...(cleanOptions.length >= 2 ? { options: cleanOptions } : {}),
       ...(input.flagCode ? { flagCode: input.flagCode } : {}),
       ...(input.imageUrl ? { imageUrl: input.imageUrl } : {}),
       createdAt: new Date().toISOString(),
@@ -674,6 +703,7 @@ class RedisDatabase {
       prompt?: string;
       answer?: string;
       acceptedAnswers?: string[];
+      options?: string[] | null;
       flagCode?: string | null;
       imageUrl?: string | null;
     }
@@ -695,6 +725,13 @@ class RedisDatabase {
         new Set([q.answer, ...input.acceptedAnswers].map((s) => s.trim()).filter(Boolean))
       );
     }
+    if (input.options !== undefined) {
+      const cleanOptions = Array.isArray(input.options)
+        ? Array.from(new Set(input.options.map((s) => s.trim()).filter(Boolean))).slice(0, 4)
+        : [];
+      if (cleanOptions.length >= 2) q.options = cleanOptions;
+      else delete q.options;
+    }
     if (input.flagCode !== undefined) {
       if (input.flagCode) q.flagCode = input.flagCode;
       else delete q.flagCode;
@@ -711,8 +748,33 @@ class RedisDatabase {
     const store = getStore();
     const existing = await store.hget<QuestionRecord>(KEY_QUESTIONS, id);
     if (!existing) return false;
-    await store.hdel(KEY_QUESTIONS, id);
+    await Promise.all([
+      store.hdel(KEY_QUESTIONS, id),
+      store.hdel(KEY_QUESTION_USAGE, id),
+    ]);
     return true;
+  }
+
+  public async getQuestionUsageMap(): Promise<Record<string, number>> {
+    const store = getStore();
+    const raw = await store.hgetall<Record<string, number | string>>(KEY_QUESTION_USAGE);
+    if (!raw) return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(raw)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) out[k] = n;
+    }
+    return out;
+  }
+
+  public async markQuestionsUsed(ids: string[], nowMs = Date.now()): Promise<void> {
+    if (ids.length === 0) return;
+    const store = getStore();
+    const map: Record<string, number> = {};
+    for (const id of ids) {
+      map[id] = nowMs;
+    }
+    await store.hset(KEY_QUESTION_USAGE, map);
   }
 
   // --- Stats & Leaderboard ---
@@ -858,6 +920,7 @@ class RedisDatabase {
       prompt: string;
       answer: string;
       acceptedAnswers: string[];
+      options?: string[];
       flagCode?: string;
       imageUrl?: string;
     }[];
@@ -879,6 +942,7 @@ class RedisDatabase {
             prompt: q.prompt,
             answer: q.answer,
             acceptedAnswers: q.acceptedAnswers,
+            ...(q.options && q.options.length >= 2 ? { options: q.options } : {}),
             ...(q.flagCode ? { flagCode: q.flagCode } : {}),
             ...(q.imageUrl ? { imageUrl: q.imageUrl } : {}),
           };
@@ -895,6 +959,7 @@ class RedisDatabase {
       prompt?: unknown;
       answer?: unknown;
       acceptedAnswers?: unknown;
+      options?: unknown;
       flagCode?: unknown;
       imageUrl?: unknown;
     }[];
@@ -927,7 +992,7 @@ class RedisDatabase {
     }
 
     const validPoints = new Set<number>([100, 200, 300, 500]);
-    const rawQs = Array.isArray(payload.questions) ? payload.questions.slice(0, 500) : [];
+    const rawQs = Array.isArray(payload.questions) ? payload.questions.slice(0, 800) : [];
     for (const rq of rawQs) {
       const catName = typeof rq?.category === 'string' ? rq.category.trim().slice(0, 40) : '';
       const points = Number(rq?.points);
@@ -953,11 +1018,16 @@ class RedisDatabase {
 
       let imageUrl: string | undefined;
       if (typeof rq.imageUrl === 'string' && rq.imageUrl.trim()) {
-        try {
-          const parsed = new URL(rq.imageUrl.trim());
-          if (parsed.protocol === 'https:') imageUrl = parsed.toString().slice(0, 400);
-        } catch {
-          imageUrl = undefined;
+        const trimmedImg = rq.imageUrl.trim();
+        if (trimmedImg.startsWith('/assets/')) {
+          imageUrl = trimmedImg.slice(0, 400);
+        } else {
+          try {
+            const parsed = new URL(trimmedImg);
+            if (parsed.protocol === 'https:') imageUrl = parsed.toString().slice(0, 400);
+          } catch {
+            imageUrl = undefined;
+          }
         }
       }
 
@@ -975,12 +1045,24 @@ class RedisDatabase {
             .slice(0, 15)
         : [];
 
+      const options = Array.isArray(rq.options)
+        ? Array.from(
+            new Set(
+              rq.options
+                .filter((s): s is string => typeof s === 'string')
+                .map((s) => s.trim().slice(0, 100))
+                .filter(Boolean)
+            )
+          ).slice(0, 4)
+        : undefined;
+
       const created = await this.createQuestion({
         categoryId: cat.id,
         points: points as PointValue,
         prompt,
         answer,
         acceptedAnswers,
+        options: options && options.length >= 2 ? options : undefined,
         flagCode,
         imageUrl,
       });

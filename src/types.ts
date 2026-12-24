@@ -68,8 +68,9 @@ export interface QuestionRecord {
   prompt: string;
   answer: string;
   acceptedAnswers: string[];
+  options?: string[]; // optional 4 choices for Multiple Choice questions
   flagCode?: string; // 2-letter ISO code rendered via local flag-icons SVGs
-  imageUrl?: string; // optional https:// image URL
+  imageUrl?: string; // optional https:// or /assets/ image URL
   createdAt: string;
 }
 
@@ -88,6 +89,7 @@ export type QuestionStage =
 export type QuestionVerdict =
   | 'correct'
   | 'wrong'
+  | 'give_up'
   | 'timeout'
   | 'challenge_approved'
   | 'challenge_rejected'
@@ -99,6 +101,21 @@ export interface RoomSettings {
   livesPerActor: number;
   selectedCategoryIds: string[];
   hostPlays: boolean;
+  isPublic?: boolean;
+}
+
+export interface PublicRoomSummary {
+  code: string;
+  hostName: string;
+  hostRole: UserRole;
+  hostAvatarUrl: string | null;
+  mode: GameMode;
+  phase: RoomPhase;
+  memberCount: number;
+  maxMembers: number;
+  isPublic: boolean;
+  canJoin: boolean;
+  createdAtMs: number;
 }
 
 export interface RoomMember {
@@ -151,6 +168,8 @@ export interface ActiveQuestionState {
   categoryName: string;
   points: PointValue;
   prompt: string;
+  options?: string[];
+  wrongAnswers?: string[];
   flagCode?: string;
   imageUrl?: string;
   stage: QuestionStage;
@@ -165,8 +184,13 @@ export interface ActiveQuestionState {
   lastSubmittedAnswer: string | null;
   lastSubmittedByName: string | null;
   lastWasTimeout: boolean;
+  lastWasGiveUp?: boolean;
   lastWasCorrect: boolean | null;
   lastVerdict: QuestionVerdict | null;
+  lastWrongActorId?: string | null;
+  canChallengeLastWrong?: boolean;
+  buzzedByActorId?: string | null;
+  buzzedAtMs?: number | null;
   challengeVerdictBy: string | null;
   revealedAnswer: string | null;
   challengeReviewerUserId: string | null;
@@ -271,6 +295,7 @@ export type AuditAction =
   | 'user_unban'
   | 'user_delete'
   | 'report_resolve'
+  | 'sanction_delete'
   | 'category_delete'
   | 'questions_import';
 

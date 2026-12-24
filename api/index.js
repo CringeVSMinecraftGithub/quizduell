@@ -36,6 +36,9 @@ function canManageContent(role) {
 function canAssignRoles(role) {
   return role === "founder" || role === "manager";
 }
+function canDeleteSanctions(role) {
+  return role === "founder" || role === "manager";
+}
 function getAssignableRoles(actorRole) {
   if (actorRole === "founder") return ["manager", "admin", "moderator", "user"];
   if (actorRole === "manager") return ["admin", "moderator", "user"];
@@ -196,7 +199,7 @@ function getStore() {
 }
 
 // lib/seed.ts
-var SEED_VERSION = "4";
+var SEED_VERSION = "5";
 var SEED_DATA = [
   {
     id: "cat_flaggen",
@@ -230,7 +233,24 @@ var SEED_DATA = [
       { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "pt", answer: "Portugal", acceptedAnswers: ["Portugal"] },
       { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "za", answer: "S\xFCdafrika", acceptedAnswers: ["S\xFCdafrika", "Suedafrika", "South Africa"] },
       { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "np", answer: "Nepal", acceptedAnswers: ["Nepal"] },
-      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "lk", answer: "Sri Lanka", acceptedAnswers: ["Sri Lanka", "Ceylon"] }
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "lk", answer: "Sri Lanka", acceptedAnswers: ["Sri Lanka", "Ceylon"] },
+      // Appended v5 flags (indices 24..39)
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "us", answer: "USA", acceptedAnswers: ["USA", "Vereinigte Staaten", "Amerika", "United States"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "gb", answer: "Gro\xDFbritannien", acceptedAnswers: ["Gro\xDFbritannien", "Grossbritannien", "Vereinigtes K\xF6nigreich", "UK", "England"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "at", answer: "\xD6sterreich", acceptedAnswers: ["\xD6sterreich", "Oesterreich", "Austria"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "nl", answer: "Niederlande", acceptedAnswers: ["Niederlande", "Holland", "Netherlands"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "gr", answer: "Griechenland", acceptedAnswers: ["Griechenland", "Greece"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "tr", answer: "T\xFCrkei", acceptedAnswers: ["T\xFCrkei", "Tuerkei", "Turkey"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "pl", answer: "Polen", acceptedAnswers: ["Polen", "Poland"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "dk", answer: "D\xE4nemark", acceptedAnswers: ["D\xE4nemark", "Daenemark", "Denmark"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ie", answer: "Irland", acceptedAnswers: ["Irland", "Ireland"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "fi", answer: "Finnland", acceptedAnswers: ["Finnland", "Finland"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "eg", answer: "\xC4gypten", acceptedAnswers: ["\xC4gypten", "Aegypten", "Egypt"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ua", answer: "Ukraine", acceptedAnswers: ["Ukraine"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "cl", answer: "Chile", acceptedAnswers: ["Chile"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "vn", answer: "Vietnam", acceptedAnswers: ["Vietnam"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ma", answer: "Marokko", acceptedAnswers: ["Marokko", "Morocco"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "pe", answer: "Peru", acceptedAnswers: ["Peru"] }
     ]
   },
   {
@@ -276,7 +296,16 @@ var SEED_DATA = [
       { points: 300, prompt: "Welche W\xFCste ist die gr\xF6\xDFte hei\xDFe W\xFCste der Erde?", answer: "Sahara", acceptedAnswers: ["Sahara", "Die Sahara"] },
       { points: 300, prompt: "Auf welchem Kontinent liegt der Mount Everest?", answer: "Asien", acceptedAnswers: ["Asien"] },
       { points: 500, prompt: "Welcher ist der tiefste bekannte See der Welt?", answer: "Baikalsee", acceptedAnswers: ["Baikalsee", "Baikal"] },
-      { points: 500, prompt: "Welches Land besitzt die l\xE4ngste K\xFCstenlinie der Welt?", answer: "Kanada", acceptedAnswers: ["Kanada", "Canada"] }
+      { points: 500, prompt: "Welches Land besitzt die l\xE4ngste K\xFCstenlinie der Welt?", answer: "Kanada", acceptedAnswers: ["Kanada", "Canada"] },
+      // Appended v5
+      { points: 100, prompt: "Welcher Fluss flie\xDFt durch London?", answer: "Themse", acceptedAnswers: ["Themse", "Thames", "Die Themse"] },
+      { points: 100, prompt: "Auf welchem Kontinent liegt \xC4gypten gr\xF6\xDFtenteils?", answer: "Afrika", acceptedAnswers: ["Afrika"] },
+      { points: 200, prompt: "Wie hei\xDFt der h\xF6chste Berg Deutschlands?", answer: "Zugspitze", acceptedAnswers: ["Zugspitze", "Die Zugspitze"] },
+      { points: 200, prompt: "Welches Meer liegt zwischen Europa und Afrika?", answer: "Mittelmeer", acceptedAnswers: ["Mittelmeer", "Das Mittelmeer"] },
+      { points: 300, prompt: "Welcher Fluss m\xFCndet bei Hamburg in die Nordsee?", answer: "Elbe", acceptedAnswers: ["Elbe", "Die Elbe"] },
+      { points: 300, prompt: "Welches Land bildet das S\xFCdende des amerikanischen Doppelkontinents gemeinsam mit Argentinien?", answer: "Chile", acceptedAnswers: ["Chile"] },
+      { points: 500, prompt: "Wie hei\xDFt der tiefste Punkt der Erdoberfl\xE4che im Pazifik?", answer: "Marianengraben", acceptedAnswers: ["Marianengraben", "Challengertief"] },
+      { points: 500, prompt: "Welche Meerenge trennt Europa von Afrika zwischen Spanien und Marokko?", answer: "Stra\xDFe von Gibraltar", acceptedAnswers: ["Stra\xDFe von Gibraltar", "Strasse von Gibraltar", "Gibraltar"] }
     ]
   },
   {
@@ -299,7 +328,16 @@ var SEED_DATA = [
       { points: 300, prompt: "Wer komponierte die Filmmusik zu \u201EDer K\xF6nig der L\xF6wen\u201C und \u201EInception\u201C?", answer: "Hans Zimmer", acceptedAnswers: ["Hans Zimmer", "Zimmer"] },
       { points: 300, prompt: "In welcher Serie k\xE4mpfen H\xE4user wie Stark und Lannister um den Eisernen Thron?", answer: "Game of Thrones", acceptedAnswers: ["Game of Thrones", "Das Lied von Eis und Feuer"] },
       { points: 500, prompt: "Welcher Film von Studio Ghibli gewann 2003 den Oscar als bester Animationsfilm?", answer: "Chihiros Reise ins Zauberland", acceptedAnswers: ["Chihiros Reise ins Zauberland", "Spirited Away", "Chihiro"] },
-      { points: 500, prompt: "Wie hei\xDFt der fiktive Staat in \u201EBlack Panther\u201C?", answer: "Wakanda", acceptedAnswers: ["Wakanda"] }
+      { points: 500, prompt: "Wie hei\xDFt der fiktive Staat in \u201EBlack Panther\u201C?", answer: "Wakanda", acceptedAnswers: ["Wakanda"] },
+      // Appended v5
+      { points: 100, prompt: "Wie hei\xDFt der gr\xFCne Oger aus der bekannten DreamWorks-Filmreihe?", answer: "Shrek", acceptedAnswers: ["Shrek"] },
+      { points: 100, prompt: "Wie hei\xDFt der L\xF6wenjunge aus \u201EDer K\xF6nig der L\xF6wen\u201C?", answer: "Simba", acceptedAnswers: ["Simba"] },
+      { points: 200, prompt: "Wie hei\xDFt der verr\xFCckte Piratenkapit\xE4n aus \u201EFluch der Karibik\u201C?", answer: "Jack Sparrow", acceptedAnswers: ["Jack Sparrow", "Captain Jack Sparrow"] },
+      { points: 200, prompt: "In welcher Serie verschwinden Kinder im fiktiven Ort Hawkins?", answer: "Stranger Things", acceptedAnswers: ["Stranger Things"] },
+      { points: 300, prompt: "Wie hei\xDFt die Hauptfigur aus der Netflix-Serie \u201EWednesday\u201C mit Nachnamen?", answer: "Addams", acceptedAnswers: ["Addams", "Wednesday Addams"] },
+      { points: 300, prompt: "Welcher Regisseur schuf \u201EPulp Fiction\u201C und \u201EDjango Unchained\u201C?", answer: "Quentin Tarantino", acceptedAnswers: ["Quentin Tarantino", "Tarantino"] },
+      { points: 500, prompt: "Wie hei\xDFt der Planet, auf dem \u201EDune\u201C haupts\xE4chlich spielt?", answer: "Arrakis", acceptedAnswers: ["Arrakis", "W\xFCstenplanet"] },
+      { points: 500, prompt: "Wer verk\xF6rpert die Hauptfigur in der Serie \u201EPeaky Blinders\u201C?", answer: "Cillian Murphy", acceptedAnswers: ["Cillian Murphy", "Murphy"] }
     ]
   },
   {
@@ -617,7 +655,160 @@ var SEED_DATA = [
       { points: 500, prompt: "Wie hei\xDFt die Hauptstadt von Neuseeland?", answer: "Wellington", acceptedAnswers: ["Wellington"] },
       { points: 500, prompt: "Wie hei\xDFt die Hauptstadt von S\xFCdkorea?", answer: "Seoul", acceptedAnswers: ["Seoul"] },
       { points: 500, prompt: "Wie hei\xDFt die Hauptstadt von Island?", answer: "Reykjav\xEDk", acceptedAnswers: ["Reykjav\xEDk", "Reykjavik"] },
-      { points: 500, prompt: "Wie hei\xDFt die Hauptstadt der T\xFCrkei?", answer: "Ankara", acceptedAnswers: ["Ankara"] }
+      { points: 500, prompt: "Wie hei\xDFt die Hauptstadt der T\xFCrkei?", answer: "Ankara", acceptedAnswers: ["Ankara"] },
+      // Appended v5
+      { points: 100, prompt: "Wie hei\xDFt die Hauptstadt von Griechenland?", answer: "Athen", acceptedAnswers: ["Athen", "Athens"] },
+      { points: 100, prompt: "Wie hei\xDFt die Hauptstadt der Niederlande?", answer: "Amsterdam", acceptedAnswers: ["Amsterdam"] },
+      { points: 200, prompt: "Wie hei\xDFt die Hauptstadt von Polen?", answer: "Warschau", acceptedAnswers: ["Warschau", "Warsaw"] },
+      { points: 200, prompt: "Wie hei\xDFt die Hauptstadt von D\xE4nemark?", answer: "Kopenhagen", acceptedAnswers: ["Kopenhagen", "Copenhagen"] },
+      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt von Argentinien?", answer: "Buenos Aires", acceptedAnswers: ["Buenos Aires"] },
+      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt von Finnland?", answer: "Helsinki", acceptedAnswers: ["Helsinki"] },
+      { points: 500, prompt: "Wie hei\xDFt die Hauptstadt von Thailand?", answer: "Bangkok", acceptedAnswers: ["Bangkok", "Krung Thep"] },
+      { points: 500, prompt: "Wie hei\xDFt die Hauptstadt von Marokko?", answer: "Rabat", acceptedAnswers: ["Rabat"] }
+    ]
+  },
+  // --- New v5 Categories ---
+  {
+    id: "cat_personen",
+    name: "Wer ist diese Person?",
+    questions: [
+      // 100 PTS – Weltstars (sofort erkennbar)
+      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Cristiano_Ronaldo_2018.jpg/500px-Cristiano_Ronaldo_2018.jpg", answer: "Cristiano Ronaldo", acceptedAnswers: ["Cristiano Ronaldo", "Ronaldo", "CR7"] },
+      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/Lionel-Messi-Argentina-2022-FIFA-World-Cup.jpg/500px-Lionel-Messi-Argentina-2022-FIFA-World-Cup.jpg", answer: "Lionel Messi", acceptedAnswers: ["Lionel Messi", "Messi"] },
+      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Taylor_Swift_The_Eras_Tour_(53109376836).jpg/500px-Taylor_Swift_The_Eras_Tour_(53109376836).jpg", answer: "Taylor Swift", acceptedAnswers: ["Taylor Swift", "Swift"] },
+      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Albert_Einstein_1921_by_F_Schmutzer.jpg/500px-Albert_Einstein_1921_by_F_Schmutzer.jpg", answer: "Albert Einstein", acceptedAnswers: ["Albert Einstein", "Einstein"] },
+      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/46/Leonardo_Dicaprio_Cannes_2019.jpg/500px-Leonardo_Dicaprio_Cannes_2019.jpg", answer: "Leonardo DiCaprio", acceptedAnswers: ["Leonardo DiCaprio", "DiCaprio"] },
+      // 200 PTS – Sehr bekannt
+      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Angela_Merkel_2019_(cropped).jpg/500px-Angela_Merkel_2019_(cropped).jpg", answer: "Angela Merkel", acceptedAnswers: ["Angela Merkel", "Merkel"] },
+      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Keanu_Reeves_2019_(cropped).jpg/500px-Keanu_Reeves_2019_(cropped).jpg", answer: "Keanu Reeves", acceptedAnswers: ["Keanu Reeves", "Reeves"] },
+      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Thomas_M%C3%BCller_2022_(cropped).jpg/500px-Thomas_M%C3%BCller_2022_(cropped).jpg", answer: "Thomas M\xFCller", acceptedAnswers: ["Thomas M\xFCller", "Thomas Mueller", "M\xFCller", "Mueller"] },
+      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/Brad_Pitt_2019_by_Glenn_Francis_(cropped).jpg/500px-Brad_Pitt_2019_by_Glenn_Francis_(cropped).jpg", answer: "Brad Pitt", acceptedAnswers: ["Brad Pitt", "Pitt"] },
+      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Eminem_-_Concert_for_Valor_in_Washington%2C_D.C._Nov._11%2C_2014_%282%29_%28cropped%29.jpg/500px-Eminem_-_Concert_for_Valor_in_Washington%2C_D.C._Nov._11%2C_2014_%282%29_%28cropped%29.jpg", answer: "Eminem", acceptedAnswers: ["Eminem", "Marshall Mathers", "Slim Shady"] },
+      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/Beyonce_1+1_live_2013.jpg/500px-Beyonce_1+1_live_2013.jpg", answer: "Beyonc\xE9", acceptedAnswers: ["Beyonc\xE9", "Beyonce", "Beyonc\xE9 Knowles"] },
+      // 300 PTS – Anspruchsvoller
+      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Kylian_Mbapp%C3%A9_2018.jpg/500px-Kylian_Mbapp%C3%A9_2018.jpg", answer: "Kylian Mbapp\xE9", acceptedAnswers: ["Kylian Mbapp\xE9", "Kylian Mbappe", "Mbapp\xE9", "Mbappe"] },
+      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2e/Emma_Watson_2017_(cropped).jpg/500px-Emma_Watson_2017_(cropped).jpg", answer: "Emma Watson", acceptedAnswers: ["Emma Watson", "Watson"] },
+      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Marie_Curie_c._1920s.jpg/500px-Marie_Curie_c._1920s.jpg", answer: "Marie Curie", acceptedAnswers: ["Marie Curie", "Curie"] },
+      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Jurgen_Klopp_LFC_Parade_2019.jpg/500px-Jurgen_Klopp_LFC_Parade_2019.jpg", answer: "J\xFCrgen Klopp", acceptedAnswers: ["J\xFCrgen Klopp", "Juergen Klopp", "Klopp"] },
+      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c1/Ed_Sheeran-6886_%28cropped%29.jpg/500px-Ed_Sheeran-6886_%28cropped%29.jpg", answer: "Ed Sheeran", acceptedAnswers: ["Ed Sheeran", "Sheeran"] },
+      // 500 PTS – Kenner & Experten
+      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Tesla_circa_1890.jpeg/500px-Tesla_circa_1890.jpeg", answer: "Nikola Tesla", acceptedAnswers: ["Nikola Tesla", "Tesla"] },
+      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/Cillian_Murphy-2014.jpg/500px-Cillian_Murphy-2014.jpg", answer: "Cillian Murphy", acceptedAnswers: ["Cillian Murphy", "Murphy"] },
+      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/87/Ada_Lovelace.jpg/500px-Ada_Lovelace.jpg", answer: "Ada Lovelace", acceptedAnswers: ["Ada Lovelace", "Lovelace"] },
+      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/Billie_Eilish_2019_by_Glenn_Francis.jpg/500px-Billie_Eilish_2019_by_Glenn_Francis.jpg", answer: "Billie Eilish", acceptedAnswers: ["Billie Eilish", "Eilish"] },
+      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8b/Manuel_Peter_Neuer_2018.jpg/500px-Manuel_Peter_Neuer_2018.jpg", answer: "Manuel Neuer", acceptedAnswers: ["Manuel Neuer", "Neuer"] },
+      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Rihanna_Met_Gala_2014.jpg/500px-Rihanna_Met_Gala_2014.jpg", answer: "Rihanna", acceptedAnswers: ["Rihanna"] },
+      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/Robert_Downey_Jr._2014_Comic-Con.jpg/500px-Robert_Downey_Jr._2014_Comic-Con.jpg", answer: "Robert Downey Jr.", acceptedAnswers: ["Robert Downey Jr.", "Robert Downey Jr", "Robert Downey", "RDJ"] }
+    ]
+  },
+  {
+    id: "cat_mc_mix",
+    name: "Multiple Choice Mix",
+    questions: [
+      { points: 100, prompt: "Welcher Planet wird auch der \u201ERote Planet\u201C genannt?", options: ["Mars", "Venus", "Jupiter", "Merkur"], answer: "Mars", acceptedAnswers: ["Mars"] },
+      { points: 100, prompt: "Wie viele Tage hat ein normales Schaltjahr?", options: ["366", "365", "364", "367"], answer: "366", acceptedAnswers: ["366"] },
+      { points: 100, prompt: "Aus welchem Land kommt die Speise Sushi urspr\xFCnglich?", options: ["Japan", "China", "Thailand", "S\xFCdkorea"], answer: "Japan", acceptedAnswers: ["Japan"] },
+      { points: 100, prompt: "Welche Farbe entsteht, wenn man Blau und Gelb mischt?", options: ["Gr\xFCn", "Violett", "Orange", "Braun"], answer: "Gr\xFCn", acceptedAnswers: ["Gr\xFCn", "Gruen"] },
+      { points: 200, prompt: "Wie viele Spieler einer Fu\xDFballmannschaft stehen regul\xE4r gleichzeitig auf dem Feld?", options: ["11", "9", "10", "12"], answer: "11", acceptedAnswers: ["11"] },
+      { points: 200, prompt: "Welches Instrument hat 88 Tasten?", options: ["Klavier", "Akkordeon", "Cembalo", "Synthesizer (Standard)"], answer: "Klavier", acceptedAnswers: ["Klavier"] },
+      { points: 200, prompt: "Wie hei\xDFt das gr\xF6\xDFte S\xE4ugetier der Erde?", options: ["Blauwal", "Afrikanischer Elefant", "Orca", "Pottwal"], answer: "Blauwal", acceptedAnswers: ["Blauwal"] },
+      { points: 200, prompt: "In welcher Stadt steht das ber\xFChmte Kolosseum?", options: ["Rom", "Athen", "Neapel", "Verona"], answer: "Rom", acceptedAnswers: ["Rom"] },
+      { points: 300, prompt: "Welches chemische Element hat das Symbol \u201EAu\u201C?", options: ["Gold", "Silber", "Aluminium", "Argon"], answer: "Gold", acceptedAnswers: ["Gold"] },
+      { points: 300, prompt: "Welcher Maler schnitt sich der Legende nach einen Teil seines Ohrs ab?", options: ["Vincent van Gogh", "Pablo Picasso", "Claude Monet", "Salvador Dal\xED"], answer: "Vincent van Gogh", acceptedAnswers: ["Vincent van Gogh", "Van Gogh"] },
+      { points: 300, prompt: "Wie viele Bundesl\xE4nder hat Deutschland?", options: ["16", "14", "15", "17"], answer: "16", acceptedAnswers: ["16"] },
+      { points: 300, prompt: "Welche Sprache wird in Brasilien haupts\xE4chlich gesprochen?", options: ["Portugiesisch", "Spanisch", "Franz\xF6sisch", "Italienisch"], answer: "Portugiesisch", acceptedAnswers: ["Portugiesisch"] },
+      { points: 500, prompt: "Welches Land erfand den Papiergeldschein als erstes?", options: ["China", "\xC4gypten", "Griechenland", "Italien"], answer: "China", acceptedAnswers: ["China"] },
+      { points: 500, prompt: "Wie hei\xDFt der kleinste Staat der Welt nach Fl\xE4che?", options: ["Vatikanstadt", "Monaco", "Nauru", "San Marino"], answer: "Vatikanstadt", acceptedAnswers: ["Vatikanstadt", "Vatikan"] },
+      { points: 500, prompt: "Welcher Ozean ist der fl\xE4chenm\xE4\xDFig kleinste der Erde?", options: ["Arktischer Ozean", "Indischer Ozean", "Atlantik", "S\xFCdlicher Ozean"], answer: "Arktischer Ozean", acceptedAnswers: ["Arktischer Ozean"] },
+      { points: 500, prompt: "Wer schrieb den Roman \u201E1984\u201C?", options: ["George Orwell", "Aldous Huxley", "Ray Bradbury", "J. R. R. Tolkien"], answer: "George Orwell", acceptedAnswers: ["George Orwell", "Orwell"] }
+    ]
+  },
+  {
+    id: "cat_mc_wissen",
+    name: "Multiple Choice: Wissen",
+    questions: [
+      { points: 100, prompt: "Wie lautet die chemische Formel von Wasser?", options: ["H2O", "CO2", "O2", "NaCl"], answer: "H2O", acceptedAnswers: ["H2O"] },
+      { points: 100, prompt: "Welches Organ pumpt Blut durch den menschlichen K\xF6rper?", options: ["Herz", "Lunge", "Leber", "Niere"], answer: "Herz", acceptedAnswers: ["Herz"] },
+      { points: 100, prompt: "In welcher Einheit wird elektrische Spannung gemessen?", options: ["Volt", "Watt", "Ampere", "Ohm"], answer: "Volt", acceptedAnswers: ["Volt"] },
+      { points: 100, prompt: "Wie viele Kontinente unterscheidet man im deutschsprachigen Raum meistens?", options: ["7", "5", "6", "8"], answer: "7", acceptedAnswers: ["7"] },
+      { points: 200, prompt: "Welches Gas macht den gr\xF6\xDFten Teil der Erdatmosph\xE4re aus?", options: ["Stickstoff", "Sauerstoff", "Kohlendioxid", "Argon"], answer: "Stickstoff", acceptedAnswers: ["Stickstoff"] },
+      { points: 200, prompt: "Wer formulierte die Relativit\xE4tstheorie?", options: ["Albert Einstein", "Isaac Newton", "Galileo Galilei", "Stephen Hawking"], answer: "Albert Einstein", acceptedAnswers: ["Albert Einstein"] },
+      { points: 200, prompt: "Wie hei\xDFt das gr\xF6\xDFte Organ des Menschen?", options: ["Haut", "Leber", "Darm", "Gehirn"], answer: "Haut", acceptedAnswers: ["Haut"] },
+      { points: 200, prompt: "In welchem Jahr fiel die Berliner Mauer?", options: ["1989", "1987", "1990", "1991"], answer: "1989", acceptedAnswers: ["1989"] },
+      { points: 300, prompt: "Welcher Knochen ist der l\xE4ngste im menschlichen K\xF6rper?", options: ["Oberschenkelknochen", "Oberarmknochen", "Schienbein", "Wirbels\xE4ule"], answer: "Oberschenkelknochen", acceptedAnswers: ["Oberschenkelknochen", "Femur"] },
+      { points: 300, prompt: "Wie schnell ist das Licht im Vakuum ungef\xE4hr?", options: ["300.000 km/s", "150.000 km/s", "30.000 km/s", "1.000.000 km/s"], answer: "300.000 km/s", acceptedAnswers: ["300.000 km/s"] },
+      { points: 300, prompt: "Welches Element hat die Ordnungszahl 1 im Periodensystem?", options: ["Wasserstoff", "Helium", "Sauerstoff", "Kohlenstoff"], answer: "Wasserstoff", acceptedAnswers: ["Wasserstoff"] },
+      { points: 300, prompt: "Welcher Planet hat das ausgepr\xE4gteste Ringsystem?", options: ["Saturn", "Jupiter", "Uranus", "Neptun"], answer: "Saturn", acceptedAnswers: ["Saturn"] },
+      { points: 500, prompt: "Welches Vitamin bildet die Haut mithilfe von Sonnenlicht?", options: ["Vitamin D", "Vitamin C", "Vitamin B12", "Vitamin A"], answer: "Vitamin D", acceptedAnswers: ["Vitamin D"] },
+      { points: 500, prompt: "Wer entdeckte 1928 zuf\xE4llig das Penicillin?", options: ["Alexander Fleming", "Louis Pasteur", "Robert Koch", "Marie Curie"], answer: "Alexander Fleming", acceptedAnswers: ["Alexander Fleming"] },
+      { points: 500, prompt: "In welcher Stadt fand die erste moderne Olympiade 1896 statt?", options: ["Athen", "Paris", "London", "Rom"], answer: "Athen", acceptedAnswers: ["Athen"] },
+      { points: 500, prompt: "Welches Metall ist bei Raumtemperatur fl\xFCssig?", options: ["Quecksilber", "Blei", "Zinn", "Gallium"], answer: "Quecksilber", acceptedAnswers: ["Quecksilber"] }
+    ]
+  },
+  {
+    id: "cat_koerper",
+    name: "K\xF6rper & Gesundheit",
+    questions: [
+      { points: 100, prompt: "Wie viele Sinne werden klassischerweise beim Menschen gez\xE4hlt?", answer: "5", acceptedAnswers: ["5", "f\xFCnf", "fuenf"] },
+      { points: 100, prompt: "Welches Organ filtert Schadstoffe wie Alkohol aus dem Blut?", answer: "Leber", acceptedAnswers: ["Leber", "Die Leber"] },
+      { points: 100, prompt: "Wie viele Milchz\xE4hne hat ein Kleinkind in der Regel insgesamt?", answer: "20", acceptedAnswers: ["20", "zwanzig"] },
+      { points: 100, prompt: "Welche Farbe haben rote Blutk\xF6rperchen wegen des H\xE4moglobins?", answer: "Rot", acceptedAnswers: ["Rot"] },
+      { points: 200, prompt: "Wie viele Kammern hat das menschliche Herz?", answer: "4", acceptedAnswers: ["4", "vier"] },
+      { points: 200, prompt: "Welcher N\xE4hrstoff liefert pro Gramm am meisten Energie?", answer: "Fett", acceptedAnswers: ["Fett", "Fette"] },
+      { points: 200, prompt: "Welche Blutgruppe gilt als Universalspender f\xFCr Erythrozyten?", answer: "0 negativ", acceptedAnswers: ["0 negativ", "O negativ", "0-", "O-", "Null negativ"] },
+      { points: 200, prompt: "Wie nennt man die wei\xDFen Blutk\xF6rperchen?", answer: "Leukozyten", acceptedAnswers: ["Leukozyten"] },
+      { points: 300, prompt: "Wie viele Knochen besitzt ein erwachsener Mensch ungef\xE4hr?", answer: "206", acceptedAnswers: ["206"] },
+      { points: 300, prompt: "In welchem Organ wird Insulin produziert?", answer: "Bauchspeicheldr\xFCse", acceptedAnswers: ["Bauchspeicheldr\xFCse", "Bauchspeicheldruese", "Pankreas"] },
+      { points: 300, prompt: "Wie hei\xDFt das kleinste Kn\xF6chelchen im menschlichen K\xF6rper?", answer: "Steigb\xFCgel", acceptedAnswers: ["Steigb\xFCgel", "Steigbuegel", "Stapes"] },
+      { points: 300, prompt: "Welcher Muskel liegt unterhalb der Lunge und ist wichtig f\xFCr die Atmung?", answer: "Zwerchfell", acceptedAnswers: ["Zwerchfell", "Diaphragma"] },
+      { points: 500, prompt: "Wie hei\xDFt das Pigment, das Haut und Haaren ihre Farbe gibt?", answer: "Melanin", acceptedAnswers: ["Melanin"] },
+      { points: 500, prompt: "Wie hei\xDFt der l\xE4ngste Nerv im menschlichen K\xF6rper?", answer: "Ischiasnerv", acceptedAnswers: ["Ischiasnerv", "Ischias", "Nervus ischiadicus"] },
+      { points: 500, prompt: "Wie nennt man die Kraftwerke der menschlichen Zellen?", answer: "Mitochondrien", acceptedAnswers: ["Mitochondrien", "Mitochondrium"] },
+      { points: 500, prompt: "Welche Sehne ist die kr\xE4ftigste im menschlichen K\xF6rper?", answer: "Achillessehne", acceptedAnswers: ["Achillessehne"] }
+    ]
+  },
+  {
+    id: "cat_erfindungen",
+    name: "Erfindungen & Rekorde",
+    questions: [
+      { points: 100, prompt: "Wer erfand den modernen Buchdruck mit beweglichen Lettern in Europa?", answer: "Johannes Gutenberg", acceptedAnswers: ["Johannes Gutenberg", "Gutenberg"] },
+      { points: 100, prompt: "Wie hei\xDFt das derzeit h\xF6chste Geb\xE4ude der Welt in Dubai?", answer: "Burj Khalifa", acceptedAnswers: ["Burj Khalifa", "Burdsch Chalifa"] },
+      { points: 100, prompt: "Welches Landtier ist das schnellste der Welt?", answer: "Gepard", acceptedAnswers: ["Gepard", "Der Gepard"] },
+      { points: 100, prompt: "Welche Firma entwickelte das erste iPhone?", answer: "Apple", acceptedAnswers: ["Apple"] },
+      { points: 200, prompt: "Wer gilt als Erfinder des Automobils mit Verbrennungsmotor (1886)?", answer: "Carl Benz", acceptedAnswers: ["Carl Benz", "Karl Benz", "Benz"] },
+      { points: 200, prompt: "Wie hei\xDFt der schnellste Vogel der Welt im Sturzflug?", answer: "Wanderfalke", acceptedAnswers: ["Wanderfalke"] },
+      { points: 200, prompt: "Welches Land er\xF6ffnete 1964 den ersten Hochgeschwindigkeitszug \u201EShinkansen\u201C?", answer: "Japan", acceptedAnswers: ["Japan"] },
+      { points: 200, prompt: "Welcher Erfinder lie\xDF die kommerziell erfolgreiche Gl\xFChlampe patentieren?", answer: "Thomas Edison", acceptedAnswers: ["Thomas Edison", "Thomas Alva Edison", "Edison"] },
+      { points: 300, prompt: "In welchem Land wurde das Dynamit von Alfred Nobel erfunden?", answer: "Schweden", acceptedAnswers: ["Schweden"] },
+      { points: 300, prompt: "Wer erfand 1989 am CERN das World Wide Web?", answer: "Tim Berners-Lee", acceptedAnswers: ["Tim Berners-Lee", "Berners-Lee"] },
+      { points: 300, prompt: "Wie hei\xDFt der l\xE4ngste Tunnel der Welt (f\xFCr Eisenbahnverkehr)?", answer: "Gotthard-Basistunnel", acceptedAnswers: ["Gotthard-Basistunnel", "Gotthardtunnel", "Gotthard"] },
+      { points: 300, prompt: "Welches Geb\xE4ude in Indien gilt als ber\xFChmtestes Mausoleum aus wei\xDFem Marmor?", answer: "Taj Mahal", acceptedAnswers: ["Taj Mahal", "Tadsch Mahal"] },
+      { points: 500, prompt: "Wer meldete 1876 das Telefon in den USA erfolgreich zum Patent an?", answer: "Alexander Graham Bell", acceptedAnswers: ["Alexander Graham Bell", "Bell"] },
+      { points: 500, prompt: "Wie hei\xDFt das gr\xF6\xDFte bekannte Tier, das je auf der Erde gelebt hat?", answer: "Blauwal", acceptedAnswers: ["Blauwal"] },
+      { points: 500, prompt: "In welchem Jahr landeten erstmals Menschen auf dem Mond?", answer: "1969", acceptedAnswers: ["1969"] },
+      { points: 500, prompt: "Welches Unternehmen stellte 1981 den ersten erfolgreichen Massenmarkt-PC vor?", answer: "IBM", acceptedAnswers: ["IBM"] }
+    ]
+  },
+  {
+    id: "cat_internet",
+    name: "Gaming & Internetkultur",
+    questions: [
+      { points: 100, prompt: "Welches Videospiel besteht fast vollst\xE4ndig aus Bl\xF6cken und wurde von Mojang entwickelt?", answer: "Minecraft", acceptedAnswers: ["Minecraft"] },
+      { points: 100, prompt: "Wie hei\xDFt der ber\xFChmte italienische Klempner von Nintendo?", answer: "Mario", acceptedAnswers: ["Mario", "Super Mario"] },
+      { points: 100, prompt: "Welche Videoplattform geh\xF6rt zu Google?", answer: "YouTube", acceptedAnswers: ["YouTube", "Youtube"] },
+      { points: 100, prompt: "Wie hei\xDFt das kleine gelbe Elektro-Pok\xE9mon-Maskottchen?", answer: "Pikachu", acceptedAnswers: ["Pikachu"] },
+      { points: 200, prompt: "Welches Battle-Royale-Spiel von Epic Games wurde durch den \u201EBus\u201C bekannt?", answer: "Fortnite", acceptedAnswers: ["Fortnite"] },
+      { points: 200, prompt: "Wie hei\xDFt die Streaming-Plattform mit lila Logo, die besonders f\xFCrs Gaming bekannt ist?", answer: "Twitch", acceptedAnswers: ["Twitch"] },
+      { points: 200, prompt: "Welcher Held in \u201EThe Legend of Zelda\u201C tr\xE4gt meist eine gr\xFCne Tunika?", answer: "Link", acceptedAnswers: ["Link"] },
+      { points: 200, prompt: "Wof\xFCr steht die Gaming-Abk\xFCrzung \u201EAFK\u201C?", answer: "Away From Keyboard", acceptedAnswers: ["Away From Keyboard", "Nicht an der Tastatur", "Weg von der Tastatur"] },
+      { points: 300, prompt: "Welches Studio entwickelte \u201EGrand Theft Auto V\u201C und \u201ERed Dead Redemption 2\u201C?", answer: "Rockstar Games", acceptedAnswers: ["Rockstar Games", "Rockstar"] },
+      { points: 300, prompt: "Wie hei\xDFt die fiktive Stadt, in der GTA V spielt?", answer: "Los Santos", acceptedAnswers: ["Los Santos"] },
+      { points: 300, prompt: "Wof\xFCr steht die Gamer-Abk\xFCrzung \u201ENPC\u201C?", answer: "Non-Player Character", acceptedAnswers: ["Non-Player Character", "Non Playable Character", "Nicht-Spieler-Charakter"] },
+      { points: 300, prompt: "In welchem Spiel suchen Spieler auf einem Raumschiff nach den \u201EImpostors\u201C?", answer: "Among Us", acceptedAnswers: ["Among Us"] },
+      { points: 500, prompt: "Wie hei\xDFt die allererste erfolgreiche Konsole von Sony?", answer: "PlayStation", acceptedAnswers: ["PlayStation", "PS1", "PlayStation 1"] },
+      { points: 500, prompt: "Wer erfand das Puzzle-Spiel \u201ETetris\u201C im Jahr 1984?", answer: "Alexei Paschitnow", acceptedAnswers: ["Alexei Paschitnow", "Alexey Pajitnov", "Paschitnow", "Pajitnov"] },
+      { points: 500, prompt: "Wie hei\xDFt der Protagonist der \u201EThe Witcher\u201C-Spielereihe?", answer: "Geralt von Riva", acceptedAnswers: ["Geralt von Riva", "Geralt", "Geralt of Rivia"] },
+      { points: 500, prompt: "Welcher Fehlercode im Web bedeutet \u201ESeite nicht gefunden\u201C?", answer: "404", acceptedAnswers: ["404", "Error 404"] }
     ]
   }
 ];
@@ -640,6 +831,7 @@ function buildSeedRecords() {
         prompt: q.prompt,
         answer: q.answer,
         acceptedAnswers: q.acceptedAnswers,
+        ...q.options && q.options.length >= 2 ? { options: q.options } : {},
         ...q.flagCode ? { flagCode: q.flagCode } : {},
         ...q.imageUrl ? { imageUrl: q.imageUrl } : {},
         createdAt: now
@@ -774,6 +966,7 @@ var KEY_AVATARS = "qd:avatars";
 var KEY_REPORTS = "qd:reports";
 var KEY_CATEGORIES = "qd:categories";
 var KEY_QUESTIONS = "qd:questions";
+var KEY_QUESTION_USAGE = "qd:question_usage";
 var KEY_STATS = "qd:stats";
 var KEY_MATCHES = "qd:matches";
 var KEY_AUDIT = "qd:audit_log";
@@ -1015,6 +1208,17 @@ var RedisDatabase = class {
     await store.hset(KEY_USERS, { [user.id]: user });
     return toPublicUser(user);
   }
+  async deleteWarning(targetUserId, warningId) {
+    const store = getStore();
+    const user = await this.getUserById(targetUserId);
+    if (!user) return {};
+    const existing = Array.isArray(user.warnings) ? user.warnings : [];
+    const removed = existing.find((w) => w.id === warningId);
+    if (!removed) return {};
+    user.warnings = existing.filter((w) => w.id !== warningId);
+    await store.hset(KEY_USERS, { [user.id]: user });
+    return { user: toPublicUser(user), removed };
+  }
   async applyBan(targetUserId, opts) {
     const store = getStore();
     const user = await this.getUserById(targetUserId);
@@ -1192,6 +1396,13 @@ var RedisDatabase = class {
     await store.hset(KEY_REPORTS, { [report.id]: report });
     return report;
   }
+  async deleteReport(reportId) {
+    const store = getStore();
+    const report = await this.getReportById(reportId);
+    if (!report) return null;
+    await store.hdel(KEY_REPORTS, reportId);
+    return report;
+  }
   // --- Categories ---
   async listCategories() {
     await this.ensureSeeded();
@@ -1263,6 +1474,7 @@ var RedisDatabase = class {
     const deduped = Array.from(
       new Set([input.answer, ...input.acceptedAnswers].map((s) => s.trim()).filter(Boolean))
     );
+    const cleanOptions = Array.isArray(input.options) ? Array.from(new Set(input.options.map((s) => s.trim()).filter(Boolean))).slice(0, 4) : [];
     const q = {
       id: generateId("q"),
       categoryId: input.categoryId,
@@ -1270,6 +1482,7 @@ var RedisDatabase = class {
       prompt: input.prompt,
       answer: input.answer,
       acceptedAnswers: deduped,
+      ...cleanOptions.length >= 2 ? { options: cleanOptions } : {},
       ...input.flagCode ? { flagCode: input.flagCode } : {},
       ...input.imageUrl ? { imageUrl: input.imageUrl } : {},
       createdAt: (/* @__PURE__ */ new Date()).toISOString()
@@ -1295,6 +1508,11 @@ var RedisDatabase = class {
         new Set([q.answer, ...input.acceptedAnswers].map((s) => s.trim()).filter(Boolean))
       );
     }
+    if (input.options !== void 0) {
+      const cleanOptions = Array.isArray(input.options) ? Array.from(new Set(input.options.map((s) => s.trim()).filter(Boolean))).slice(0, 4) : [];
+      if (cleanOptions.length >= 2) q.options = cleanOptions;
+      else delete q.options;
+    }
     if (input.flagCode !== void 0) {
       if (input.flagCode) q.flagCode = input.flagCode;
       else delete q.flagCode;
@@ -1310,8 +1528,31 @@ var RedisDatabase = class {
     const store = getStore();
     const existing = await store.hget(KEY_QUESTIONS, id);
     if (!existing) return false;
-    await store.hdel(KEY_QUESTIONS, id);
+    await Promise.all([
+      store.hdel(KEY_QUESTIONS, id),
+      store.hdel(KEY_QUESTION_USAGE, id)
+    ]);
     return true;
+  }
+  async getQuestionUsageMap() {
+    const store = getStore();
+    const raw = await store.hgetall(KEY_QUESTION_USAGE);
+    if (!raw) return {};
+    const out = {};
+    for (const [k, v] of Object.entries(raw)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) out[k] = n;
+    }
+    return out;
+  }
+  async markQuestionsUsed(ids, nowMs = Date.now()) {
+    if (ids.length === 0) return;
+    const store = getStore();
+    const map = {};
+    for (const id of ids) {
+      map[id] = nowMs;
+    }
+    await store.hset(KEY_QUESTION_USAGE, map);
   }
   // --- Stats & Leaderboard ---
   async getUserStats(userId) {
@@ -1434,6 +1675,7 @@ var RedisDatabase = class {
           prompt: q.prompt,
           answer: q.answer,
           acceptedAnswers: q.acceptedAnswers,
+          ...q.options && q.options.length >= 2 ? { options: q.options } : {},
           ...q.flagCode ? { flagCode: q.flagCode } : {},
           ...q.imageUrl ? { imageUrl: q.imageUrl } : {}
         };
@@ -1464,7 +1706,7 @@ var RedisDatabase = class {
       }
     }
     const validPoints = /* @__PURE__ */ new Set([100, 200, 300, 500]);
-    const rawQs = Array.isArray(payload.questions) ? payload.questions.slice(0, 500) : [];
+    const rawQs = Array.isArray(payload.questions) ? payload.questions.slice(0, 800) : [];
     for (const rq of rawQs) {
       const catName = typeof rq?.category === "string" ? rq.category.trim().slice(0, 40) : "";
       const points = Number(rq?.points);
@@ -1484,11 +1726,16 @@ var RedisDatabase = class {
       const flagCode = typeof rq.flagCode === "string" && /^[a-z]{2}(-[a-z]{2,3})?$/i.test(rq.flagCode.trim()) ? rq.flagCode.trim().toLowerCase() : void 0;
       let imageUrl;
       if (typeof rq.imageUrl === "string" && rq.imageUrl.trim()) {
-        try {
-          const parsed = new URL(rq.imageUrl.trim());
-          if (parsed.protocol === "https:") imageUrl = parsed.toString().slice(0, 400);
-        } catch {
-          imageUrl = void 0;
+        const trimmedImg = rq.imageUrl.trim();
+        if (trimmedImg.startsWith("/assets/")) {
+          imageUrl = trimmedImg.slice(0, 400);
+        } else {
+          try {
+            const parsed = new URL(trimmedImg);
+            if (parsed.protocol === "https:") imageUrl = parsed.toString().slice(0, 400);
+          } catch {
+            imageUrl = void 0;
+          }
         }
       }
       const sig = `${cat.id}|${points}|${normalizeAnswer(prompt)}|${flagCode ?? ""}`;
@@ -1497,12 +1744,18 @@ var RedisDatabase = class {
         continue;
       }
       const acceptedAnswers = Array.isArray(rq.acceptedAnswers) ? rq.acceptedAnswers.filter((s) => typeof s === "string").map((s) => s.trim().slice(0, 120)).filter(Boolean).slice(0, 15) : [];
+      const options = Array.isArray(rq.options) ? Array.from(
+        new Set(
+          rq.options.filter((s) => typeof s === "string").map((s) => s.trim().slice(0, 100)).filter(Boolean)
+        )
+      ).slice(0, 4) : void 0;
       const created = await this.createQuestion({
         categoryId: cat.id,
         points,
         prompt,
         answer,
         acceptedAnswers,
+        options: options && options.length >= 2 ? options : void 0,
         flagCode,
         imageUrl
       });
@@ -1522,16 +1775,24 @@ var db = new RedisDatabase();
 var MAX_MEMBERS = 8;
 var MAX_TEAM_SIZE = 4;
 var ROOM_TTL_SECONDS = 60 * 60 * 24;
-var WRONG_REVIEW_MS = 8500;
 var BUZZ_WINDOW_MS = 12e3;
 var RESOLVED_DISPLAY_MS = 3200;
 var CHALLENGE_APPROVED_MS = 3800;
 var CHALLENGE_REJECTED_MS = 2800;
 var PRESENCE_STALE_MS = 12e3;
 var roomKey = (code) => `qd:room:${code}`;
+var ROOMS_INDEX_KEY = "qd:rooms_index";
 var roomLockKey = (code) => `qd:lock:room:${code}`;
 var userRoomKey = (userId) => `qd:user_room:${userId}`;
 var buzzLockKey = (code, cellKey, attemptCount) => `qd:buzz:${code}:${cellKey}:${attemptCount}`;
+function shuffleCopy(items) {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 async function withRoomLock(code, fn) {
   const store = getStore();
   const key = roomLockKey(code);
@@ -1822,38 +2083,50 @@ function advanceAfterWrong(room, aq, nowMs) {
   if (eligible.length > 0) {
     aq.stage = "buzz_open";
     aq.deadlineMs = nowMs + BUZZ_WINDOW_MS;
+    aq.buzzedByActorId = null;
+    aq.buzzedAtMs = null;
     aq.challengeReviewerUserId = null;
     aq.challengeReviewerName = null;
   } else {
+    aq.canChallengeLastWrong = false;
     revealUnansweredAndClose(room, aq, nowMs);
   }
 }
-function processWrongOutcome(room, aq, submitted, byName, wasTimeout, nowMs) {
+function processWrongOutcome(room, aq, submitted, byName, wasTimeout, nowMs, wasGiveUp = false) {
   const penalty = Math.floor(aq.points / 2);
-  adjustActorScoreAndLives(room, aq.actorId, -penalty, -1);
-  if (!aq.attemptedActorIds.includes(aq.actorId)) {
-    aq.attemptedActorIds.push(aq.actorId);
+  const wrongActorId = aq.actorId;
+  adjustActorScoreAndLives(room, wrongActorId, -penalty, -1);
+  if (!aq.attemptedActorIds.includes(wrongActorId)) {
+    aq.attemptedActorIds.push(wrongActorId);
   }
   aq.lastSubmittedAnswer = submitted || null;
   aq.lastSubmittedByName = byName;
   aq.lastWasTimeout = wasTimeout;
+  aq.lastWasGiveUp = wasGiveUp;
   aq.lastWasCorrect = false;
-  aq.lastVerdict = wasTimeout ? "timeout" : "wrong";
-  const canChallenge = !wasTimeout && submitted.length > 0 && isActorChallengeAvailable(room, aq.actorId);
-  if (canChallenge) {
-    aq.stage = "wrong_review";
-    aq.deadlineMs = nowMs + WRONG_REVIEW_MS;
-    aq.statusMessage = `Falsch! -${penalty} Punkte & -1 Leben f\xFCr ${aq.actorLabel}.`;
-    emitBanner(room, `${aq.actorLabel} liegt falsch (-${penalty} Pkt).`, "error");
-  } else {
-    aq.statusMessage = wasTimeout ? `Zeit abgelaufen! -${penalty} Punkte & -1 Leben f\xFCr ${aq.actorLabel}.` : `Falsch! -${penalty} Punkte & -1 Leben f\xFCr ${aq.actorLabel}.`;
-    emitBanner(
-      room,
-      `${aq.actorLabel}: ${wasTimeout ? "Zeit abgelaufen" : "Falsch"} (-${penalty} Pkt).`,
-      "error"
-    );
-    advanceAfterWrong(room, aq, nowMs);
+  aq.lastVerdict = wasGiveUp ? "give_up" : wasTimeout ? "timeout" : "wrong";
+  aq.lastWrongActorId = wrongActorId;
+  if (!wasTimeout && !wasGiveUp && submitted.length > 0) {
+    const existing = Array.isArray(aq.wrongAnswers) ? aq.wrongAnswers : [];
+    const lower = submitted.toLowerCase();
+    if (!existing.some((item) => item.toLowerCase() === lower)) {
+      aq.wrongAnswers = [...existing, submitted];
+    }
   }
+  const isMultipleChoice = Array.isArray(aq.sourceQuestion.options) && aq.sourceQuestion.options.length >= 2;
+  const canChallenge = !wasTimeout && !wasGiveUp && !isMultipleChoice && submitted.length > 0 && isActorChallengeAvailable(room, wrongActorId);
+  aq.canChallengeLastWrong = canChallenge;
+  if (wasGiveUp) {
+    aq.statusMessage = `Keine Ahnung! -${penalty} Punkte & -1 Leben f\xFCr ${aq.actorLabel}.`;
+    emitBanner(room, `${aq.actorLabel} passt (-${penalty} Pkt) \u2013 Buzzer offen!`, "error");
+  } else if (wasTimeout) {
+    aq.statusMessage = `Zeit abgelaufen! -${penalty} Punkte & -1 Leben f\xFCr ${aq.actorLabel}.`;
+    emitBanner(room, `${aq.actorLabel}: Zeit abgelaufen (-${penalty} Pkt) \u2013 Buzzer offen!`, "error");
+  } else {
+    aq.statusMessage = `Falsch! -${penalty} Punkte & -1 Leben f\xFCr ${aq.actorLabel}.`;
+    emitBanner(room, `${aq.actorLabel} liegt falsch (-${penalty} Pkt) \u2013 Buzzer offen!`, "error");
+  }
+  advanceAfterWrong(room, aq, nowMs);
 }
 function finishActiveQuestion(room) {
   const aq = room.activeQuestion;
@@ -1919,6 +2192,8 @@ function buildSnapshotForUser(room, viewerUserId, allCats, nowMs) {
       categoryName: aq.categoryName,
       points: aq.points,
       prompt: aq.prompt,
+      ...aq.options && aq.options.length >= 2 ? { options: aq.options } : {},
+      ...aq.wrongAnswers && aq.wrongAnswers.length > 0 ? { wrongAnswers: [...aq.wrongAnswers] } : {},
       ...aq.flagCode ? { flagCode: aq.flagCode } : {},
       ...aq.imageUrl ? { imageUrl: aq.imageUrl } : {},
       stage: aq.stage,
@@ -1933,8 +2208,13 @@ function buildSnapshotForUser(room, viewerUserId, allCats, nowMs) {
       lastSubmittedAnswer: aq.lastSubmittedAnswer,
       lastSubmittedByName: aq.lastSubmittedByName,
       lastWasTimeout: aq.lastWasTimeout,
+      lastWasGiveUp: Boolean(aq.lastWasGiveUp),
       lastWasCorrect: aq.lastWasCorrect,
       lastVerdict: aq.lastVerdict ?? null,
+      lastWrongActorId: aq.lastWrongActorId ?? null,
+      canChallengeLastWrong: Boolean(aq.canChallengeLastWrong),
+      buzzedByActorId: aq.buzzedByActorId ?? null,
+      buzzedAtMs: aq.buzzedAtMs ?? null,
       revealedAnswer: aq.revealedAnswer,
       challengeReviewerUserId: aq.challengeReviewerUserId,
       challengeReviewerName: aq.challengeReviewerName,
@@ -1951,7 +2231,11 @@ function buildSnapshotForUser(room, viewerUserId, allCats, nowMs) {
     hostName: host?.name ?? "Host",
     hostRole: host?.role ?? "user",
     hostAvatarUrl: host?.avatarUrl ?? null,
-    settings: { ...room.settings, selectedCategoryIds: [...room.settings.selectedCategoryIds] },
+    settings: {
+      ...room.settings,
+      isPublic: room.settings.isPublic !== false,
+      selectedCategoryIds: [...room.settings.selectedCategoryIds]
+    },
     members: room.members.map(({ lastSeenMs, ...m }) => ({
       ...m,
       role: m.role ?? "user",
@@ -2017,6 +2301,7 @@ var gameManager = {
     const room = {
       code,
       version: 1,
+      createdAtMs: nowMs,
       phase: "lobby",
       hostUserId: user.id,
       settings: {
@@ -2024,7 +2309,8 @@ var gameManager = {
         answerTimeSec: 25,
         livesPerActor: 3,
         selectedCategoryIds: defaultCatIds,
-        hostPlays: false
+        hostPlays: false,
+        isPublic: true
       },
       members: [
         {
@@ -2060,9 +2346,63 @@ var gameManager = {
       roundNumber: 1,
       lastEventBanner: null
     };
-    await store.set(roomKey(code), room, { ex: ROOM_TTL_SECONDS });
-    await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
+    await Promise.all([
+      store.set(roomKey(code), room, { ex: ROOM_TTL_SECONDS }),
+      store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS }),
+      store.hset(ROOMS_INDEX_KEY, { [code]: nowMs })
+    ]);
     return code;
+  },
+  async listPublicRooms() {
+    const store = getStore();
+    const indexRaw = await store.hgetall(ROOMS_INDEX_KEY);
+    if (!indexRaw) return [];
+    const codes = Object.keys(indexRaw).filter((c) => /^\d{6}$/.test(c));
+    if (codes.length === 0) return [];
+    const loaded = await Promise.all(
+      codes.map(async (code) => ({
+        code,
+        indexedAt: Number(indexRaw[code]) || 0,
+        room: await loadRoom(code)
+      }))
+    );
+    const staleCodes = [];
+    const summaries = [];
+    for (const item of loaded) {
+      if (!item.room || item.room.members.length === 0) {
+        staleCodes.push(item.code);
+        continue;
+      }
+      const r = item.room;
+      if (r.settings.isPublic === false) continue;
+      const host = r.members.find((m) => m.userId === r.hostUserId) ?? r.members[0];
+      summaries.push({
+        code: r.code,
+        hostName: host?.name ?? "Host",
+        hostRole: host?.role ?? "user",
+        hostAvatarUrl: host?.avatarUrl ?? null,
+        mode: r.settings.mode,
+        phase: r.phase,
+        memberCount: r.members.length,
+        maxMembers: MAX_MEMBERS,
+        isPublic: true,
+        canJoin: r.phase === "lobby" && r.members.length < MAX_MEMBERS,
+        createdAtMs: r.createdAtMs ?? item.indexedAt
+      });
+    }
+    if (staleCodes.length > 0) {
+      try {
+        await store.hdel(ROOMS_INDEX_KEY, ...staleCodes);
+      } catch {
+      }
+    }
+    return summaries.sort((a, b) => {
+      if (a.phase === "lobby" && b.phase !== "lobby") return -1;
+      if (a.phase !== "lobby" && b.phase === "lobby") return 1;
+      if (a.canJoin && !b.canJoin) return -1;
+      if (!a.canJoin && b.canJoin) return 1;
+      return b.createdAtMs - a.createdAtMs;
+    }).slice(0, 40);
   },
   async getRoomSnapshot(code, user, sinceVersion) {
     const room = await loadRoom(code);
@@ -2173,7 +2513,10 @@ var gameManager = {
         if (room.phase === "lobby") {
           room.members.splice(idx, 1);
           if (room.members.length === 0) {
-            await store.del(roomKey(code));
+            await Promise.all([
+              store.del(roomKey(code)),
+              store.hdel(ROOMS_INDEX_KEY, code)
+            ]);
             return;
           }
           if (leaving.isHost) {
@@ -2350,8 +2693,11 @@ var gameManager = {
             if (typeof msg.answerTimeSec === "number" && Number.isFinite(msg.answerTimeSec)) {
               room.settings.answerTimeSec = Math.max(10, Math.min(90, Math.round(msg.answerTimeSec)));
             }
+            if (typeof msg.isPublic === "boolean") {
+              room.settings.isPublic = msg.isPublic;
+            }
             if (typeof msg.livesPerActor === "number" && Number.isFinite(msg.livesPerActor)) {
-              const lives = Math.max(1, Math.min(6, Math.round(msg.livesPerActor)));
+              const lives = Math.max(1, Math.min(10, Math.round(msg.livesPerActor)));
               room.settings.livesPerActor = lives;
               room.members.forEach((m) => {
                 m.lives = lives;
@@ -2384,11 +2730,15 @@ var gameManager = {
             if (chosenCats.length === 0) {
               return { error: "Keine Kategorien verf\xFCgbar.", status: 400 };
             }
-            const allQuestions = await db.listQuestions();
+            const [allQuestions, usageMap] = await Promise.all([
+              db.listQuestions(),
+              db.getQuestionUsageMap()
+            ]);
             room.boardCategories = chosenCats.map((c) => ({ id: c.id, name: c.name }));
             room.boardQuestions = {};
             room.board = [];
             const usedSet = new Set(room.usedQuestionIds ?? []);
+            const pickedGlobalIds = [];
             for (const cat of chosenCats) {
               for (const pts of POINT_VALUES) {
                 const pool = allQuestions.filter((q) => q.categoryId === cat.id && q.points === pts);
@@ -2410,8 +2760,17 @@ var gameManager = {
                     pool.forEach((q) => usedSet.delete(q.id));
                     sourcePool = pool;
                   }
-                  const picked = sourcePool[Math.floor(Math.random() * sourcePool.length)];
+                  let minUsage = Infinity;
+                  for (const q of sourcePool) {
+                    const ts = usageMap[q.id] ?? 0;
+                    if (ts < minUsage) minUsage = ts;
+                  }
+                  const lruCandidates = sourcePool.filter((q) => (usageMap[q.id] ?? 0) === minUsage);
+                  const picked = lruCandidates[Math.floor(Math.random() * lruCandidates.length)];
                   usedSet.add(picked.id);
+                  pickedGlobalIds.push(picked.id);
+                  usageMap[picked.id] = nowMs;
+                  const shuffledOptions = Array.isArray(picked.options) && picked.options.length >= 2 ? shuffleCopy(picked.options) : void 0;
                   room.boardQuestions[key] = {
                     cellKey: key,
                     categoryId: cat.id,
@@ -2420,6 +2779,7 @@ var gameManager = {
                     prompt: picked.prompt,
                     answer: picked.answer,
                     acceptedAnswers: picked.acceptedAnswers,
+                    ...shuffledOptions ? { options: shuffledOptions } : {},
                     ...picked.flagCode ? { flagCode: picked.flagCode } : {},
                     ...picked.imageUrl ? { imageUrl: picked.imageUrl } : {}
                   };
@@ -2435,7 +2795,8 @@ var gameManager = {
                 }
               }
             }
-            room.usedQuestionIds = Array.from(usedSet).slice(-500);
+            room.usedQuestionIds = Array.from(usedSet).slice(-2e3);
+            await db.markQuestionsUsed(pickedGlobalIds, nowMs);
             const lives = room.settings.livesPerActor;
             room.members.forEach((m) => {
               m.score = 0;
@@ -2479,6 +2840,8 @@ var gameManager = {
               categoryName: q.categoryName,
               points: q.points,
               prompt: q.prompt,
+              ...q.options && q.options.length >= 2 ? { options: q.options } : {},
+              wrongAnswers: [],
               ...q.flagCode ? { flagCode: q.flagCode } : {},
               ...q.imageUrl ? { imageUrl: q.imageUrl } : {},
               stage: "answering",
@@ -2493,8 +2856,13 @@ var gameManager = {
               lastSubmittedAnswer: null,
               lastSubmittedByName: null,
               lastWasTimeout: false,
+              lastWasGiveUp: false,
               lastWasCorrect: null,
               lastVerdict: null,
+              lastWrongActorId: null,
+              canChallengeLastWrong: false,
+              buzzedByActorId: null,
+              buzzedAtMs: null,
               revealedAnswer: null,
               challengeReviewerUserId: null,
               challengeReviewerName: null,
@@ -2540,6 +2908,18 @@ var gameManager = {
             }
             break;
           }
+          case "game:give_up": {
+            if (room.phase !== "playing" || !room.activeQuestion) break;
+            const aq = room.activeQuestion;
+            if (aq.stage !== "answering") break;
+            const actorId = getActorIdForMember(room, member);
+            if (!actorId || actorId !== aq.actorId) {
+              return { error: "Nur die aktive Person oder das aktive Team darf passen.", status: 403 };
+            }
+            processWrongOutcome(room, aq, "", member.name, false, nowMs, true);
+            await db.incrementUserStats(member.userId, { questionsWrong: 1 });
+            break;
+          }
           case "game:skip_wrong_review": {
             if (!room.activeQuestion || room.activeQuestion.stage !== "wrong_review") break;
             const aq = room.activeQuestion;
@@ -2550,11 +2930,18 @@ var gameManager = {
             break;
           }
           case "game:challenge": {
-            if (!room.activeQuestion || room.activeQuestion.stage !== "wrong_review") break;
+            if (!room.activeQuestion) break;
             const aq = room.activeQuestion;
+            if (aq.stage !== "wrong_review" && aq.stage !== "buzz_open") {
+              return { error: "Der Challenge-Joker kann gerade nicht mehr eingesetzt werden.", status: 409 };
+            }
             const actorId = getActorIdForMember(room, member);
-            if (!actorId || actorId !== aq.actorId) {
-              return { error: "Nur die Person/das Team mit der falschen Antwort darf challengen.", status: 403 };
+            const eligibleChallengerId = aq.stage === "buzz_open" ? aq.lastWrongActorId : aq.actorId;
+            if (!actorId || !eligibleChallengerId || actorId !== eligibleChallengerId) {
+              return { error: "Nur die Person/das Team mit der letzten falschen Antwort darf challengen.", status: 403 };
+            }
+            if (aq.stage === "buzz_open" && !aq.canChallengeLastWrong) {
+              return { error: "F\xFCr diese Antwort ist kein Challenge-Joker m\xF6glich.", status: 409 };
             }
             if (!isActorChallengeAvailable(room, actorId)) {
               return { error: "Kein Challenge-Joker mehr verf\xFCgbar.", status: 409 };
@@ -2568,6 +2955,13 @@ var gameManager = {
               );
             }
             if (!reviewer) reviewer = hostMember;
+            aq.actorId = actorId;
+            aq.actorLabel = getActorLabel(room, actorId);
+            aq.actorAvatarNames = getActorAvatarNames(room, actorId);
+            aq.actorAvatarUrls = getActorAvatarUrls(room, actorId);
+            aq.canChallengeLastWrong = false;
+            aq.buzzedByActorId = null;
+            aq.buzzedAtMs = null;
             aq.stage = "challenge";
             aq.deadlineMs = null;
             aq.challengeReviewerUserId = reviewer?.userId ?? room.hostUserId;
@@ -2634,10 +3028,17 @@ var gameManager = {
             break;
           }
           case "game:buzz": {
-            if (!room.activeQuestion || room.activeQuestion.stage !== "buzz_open") {
+            if (!room.activeQuestion) {
               return { error: "Buzzer ist gerade nicht aktiv.", status: 409 };
             }
             const aq = room.activeQuestion;
+            if (aq.stage !== "buzz_open") {
+              const winnerLabel = aq.buzzedByActorId ? getActorLabel(room, aq.buzzedByActorId) : aq.stage === "answering" && aq.isSteal ? aq.actorLabel : null;
+              return {
+                error: winnerLabel ? `Zu langsam! ${winnerLabel} hat zuerst gebuzzert.` : "Buzzer ist gerade nicht aktiv.",
+                status: 409
+              };
+            }
             const actorId = getActorIdForMember(room, member);
             if (!actorId) {
               return { error: "Zuschauer k\xF6nnen nicht buzzern.", status: 403 };
@@ -2648,27 +3049,43 @@ var gameManager = {
             if (aq.attemptedActorIds.includes(actorId)) {
               return { error: "Ihr habt diese Frage bereits beantwortet.", status: 409 };
             }
+            if (aq.buzzedByActorId) {
+              const winnerLabel = getActorLabel(room, aq.buzzedByActorId);
+              return {
+                error: `Zu langsam! ${winnerLabel} hat zuerst gebuzzert.`,
+                status: 409
+              };
+            }
             const store = getStore();
             const lockKey = buzzLockKey(room.code, aq.cellKey, aq.attemptedActorIds.length);
             const won = await store.set(lockKey, actorId, { nx: true, ex: 30 });
             if (won !== "OK") {
-              return { error: "Zu langsam \u2013 jemand anderes hat schneller gebuzzert!", status: 409 };
+              const lockOwnerId = await store.get(lockKey);
+              const winnerLabel = lockOwnerId ? getActorLabel(room, lockOwnerId) : null;
+              return {
+                error: winnerLabel ? `Zu langsam! ${winnerLabel} hat zuerst gebuzzert.` : "Zu langsam \u2013 jemand anderes hat zuerst gebuzzert!",
+                status: 409
+              };
             }
             aq.stage = "answering";
             aq.actorId = actorId;
             aq.actorLabel = getActorLabel(room, actorId);
             aq.actorAvatarNames = getActorAvatarNames(room, actorId);
             aq.actorAvatarUrls = getActorAvatarUrls(room, actorId);
+            aq.buzzedByActorId = actorId;
+            aq.buzzedAtMs = nowMs;
+            aq.canChallengeLastWrong = false;
             aq.isSteal = true;
             aq.lastSubmittedAnswer = null;
             aq.lastSubmittedByName = null;
             aq.lastWasCorrect = null;
             aq.lastWasTimeout = false;
+            aq.lastWasGiveUp = false;
             aq.lastVerdict = null;
             aq.challengeVerdictBy = null;
             aq.deadlineMs = nowMs + room.settings.answerTimeSec * 1e3;
-            aq.statusMessage = `${aq.actorLabel} hat gebuzzert und darf abstauben!`;
-            emitBanner(room, `${aq.actorLabel} hat gebuzzert!`, "info");
+            aq.statusMessage = `${aq.actorLabel} hat zuerst gebuzzert und darf abstauben!`;
+            emitBanner(room, `${aq.actorLabel} hat zuerst gebuzzert!`, "info");
             break;
           }
           case "game:skip_question": {
@@ -2765,7 +3182,10 @@ var gameManager = {
         if (room.phase === "lobby") {
           room.members.splice(idx, 1);
           if (room.members.length === 0) {
-            await store.del(roomKey(code));
+            await Promise.all([
+              store.del(roomKey(code)),
+              store.hdel(ROOMS_INDEX_KEY, code)
+            ]);
             return;
           }
           if (target.isHost) {
@@ -2909,10 +3329,22 @@ function sanitizeFlagCode(raw) {
   const cleaned = raw.trim().toLowerCase();
   return /^[a-z]{2}$/.test(cleaned) ? cleaned : null;
 }
+function parseOptions(raw) {
+  if (!Array.isArray(raw)) return void 0;
+  const cleaned = Array.from(
+    new Set(
+      raw.filter((item) => typeof item === "string").map((s) => sanitizeString(s, 100)).filter(Boolean)
+    )
+  ).slice(0, 4);
+  return cleaned.length >= 2 ? cleaned : void 0;
+}
 function sanitizeImageUrl(raw) {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
+  if (trimmed.startsWith("/assets/") && !trimmed.includes("..") && trimmed.length <= 400) {
+    return trimmed;
+  }
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== "https:") return null;
@@ -3287,6 +3719,11 @@ async function handler(req, res) {
       sendJson(res, 201, { code });
       return;
     }
+    if (pathname === "/api/rooms/public" && method === "GET") {
+      const rooms = await gameManager.listPublicRooms();
+      sendJson(res, 200, { rooms });
+      return;
+    }
     const roomStateMatch = pathname.match(/^\/api\/rooms\/(\d{6})\/state$/);
     if (roomStateMatch && method === "GET") {
       const sinceRaw = new URL(req.url ?? "/", "http://localhost").searchParams.get("sinceVersion");
@@ -3438,6 +3875,76 @@ async function handler(req, res) {
         });
         const openReportCount = await db.countOpenReports();
         sendJson(res, 200, { report: resolved, openReportCount });
+        return;
+      }
+      const deleteWarningMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/warnings\/([^/]+)$/);
+      if (deleteWarningMatch && method === "DELETE") {
+        if (!canDeleteSanctions(user.role)) {
+          sendJson(res, 403, { error: "Nur Founder und Manager d\xFCrfen Verwarnungen l\xF6schen." });
+          return;
+        }
+        const targetId = sanitizeString(deleteWarningMatch[1], 64);
+        const warningId = sanitizeString(deleteWarningMatch[2], 64);
+        const result = await db.deleteWarning(targetId, warningId);
+        if (!result.user || !result.removed) {
+          sendJson(res, 404, { error: "Verwarnung oder Account nicht gefunden." });
+          return;
+        }
+        await db.addAuditLog({
+          action: "sanction_delete",
+          actor: user,
+          targetLabel: `${result.user.name} (@${result.user.username})`,
+          details: `Verwarnung gel\xF6scht: ${result.removed.reason}`
+        });
+        sendJson(res, 200, { user: result.user });
+        return;
+      }
+      const deleteBanMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/ban$/);
+      if (deleteBanMatch && method === "DELETE") {
+        if (!canDeleteSanctions(user.role)) {
+          sendJson(res, 403, { error: "Nur Founder und Manager d\xFCrfen Sperren l\xF6schen." });
+          return;
+        }
+        const targetId = sanitizeString(deleteBanMatch[1], 64);
+        const targetStored = await db.getUserById(targetId);
+        if (!targetStored) {
+          sendJson(res, 404, { error: "Account nicht gefunden." });
+          return;
+        }
+        const updated = await db.unbanUser(targetId);
+        if (!updated) {
+          sendJson(res, 404, { error: "Account nicht gefunden." });
+          return;
+        }
+        await db.addAuditLog({
+          action: "sanction_delete",
+          actor: user,
+          targetLabel: `${updated.name} (@${updated.username})`,
+          details: "Sperre nachtr\xE4glich gel\xF6scht"
+        });
+        sendJson(res, 200, { user: updated });
+        return;
+      }
+      const deleteReportMatch = pathname.match(/^\/api\/admin\/reports\/([^/]+)$/);
+      if (deleteReportMatch && method === "DELETE") {
+        if (!canDeleteSanctions(user.role)) {
+          sendJson(res, 403, { error: "Nur Founder und Manager d\xFCrfen Beschwerden/Sanktionen l\xF6schen." });
+          return;
+        }
+        const reportId = sanitizeString(deleteReportMatch[1], 64);
+        const deleted = await db.deleteReport(reportId);
+        if (!deleted) {
+          sendJson(res, 404, { error: "Meldung nicht gefunden." });
+          return;
+        }
+        await db.addAuditLog({
+          action: "sanction_delete",
+          actor: user,
+          targetLabel: `${deleted.reportedName} (@${deleted.reportedUsername})`,
+          details: `Meldung/Sanktionseintrag gel\xF6scht (${deleted.reason}, Status: ${deleted.status})`
+        });
+        const openReportCount = await db.countOpenReports();
+        sendJson(res, 200, { ok: true, openReportCount });
         return;
       }
       if (!canManageAccounts(user.role) && !canManageContent(user.role)) {
@@ -3686,6 +4193,7 @@ async function handler(req, res) {
         const prompt = sanitizeString(body.prompt, 320);
         const answer = sanitizeString(body.answer, 120);
         const acceptedAnswers = parseAcceptedAnswers(body.acceptedAnswers);
+        const options = parseOptions(body.options);
         const flagCode = sanitizeFlagCode(body.flagCode);
         const imageUrl = sanitizeImageUrl(body.imageUrl);
         if (body.flagCode && !flagCode) {
@@ -3708,6 +4216,7 @@ async function handler(req, res) {
           prompt,
           answer,
           acceptedAnswers,
+          ...options ? { options } : {},
           ...flagCode ? { flagCode } : {},
           ...imageUrl ? { imageUrl } : {}
         });
@@ -3751,6 +4260,10 @@ async function handler(req, res) {
           }
           if (body.acceptedAnswers !== void 0) {
             updates.acceptedAnswers = parseAcceptedAnswers(body.acceptedAnswers);
+          }
+          if (body.options !== void 0) {
+            const parsedOpts = parseOptions(body.options);
+            updates.options = parsedOpts ?? null;
           }
           if (body.flagCode !== void 0) {
             if (typeof body.flagCode === "string" && body.flagCode.trim()) {

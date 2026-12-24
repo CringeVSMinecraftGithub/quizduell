@@ -34,6 +34,7 @@ export function GameBoardView({ user, room, send, onLeave, onToast }: GameBoardV
   const [nowMs, setNowMs] = useState<number>(() => room.serverTimeMs);
   const [selectedMember, setSelectedMember] = useState<RoomMember | null>(null);
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
+  const [optimisticBuzzKey, setOptimisticBuzzKey] = useState<string | null>(null);
 
   // Keep client-server clock offset synced on every incoming snapshot
   useEffect(() => {
@@ -67,17 +68,29 @@ export function GameBoardView({ user, room, send, onLeave, onToast }: GameBoardV
         : me?.lives ?? 0;
 
   const isBuzzOpen = Boolean(room.activeQuestion && room.activeQuestion.stage === 'buzz_open');
+  const buzzTurnKey = room.activeQuestion
+    ? `${room.activeQuestion.cellKey}:${room.activeQuestion.attemptedActorIds.length}`
+    : null;
+  const buzzLockedLocally = Boolean(buzzTurnKey && optimisticBuzzKey === buzzTurnKey);
+
+  useEffect(() => {
+    if (!isBuzzOpen) {
+      setOptimisticBuzzKey(null);
+    }
+  }, [isBuzzOpen, buzzTurnKey]);
+
   const canBuzzNow = Boolean(
     isBuzzOpen &&
       myActorId &&
       myLives > 0 &&
       room.activeQuestion &&
-      !room.activeQuestion.attemptedActorIds.includes(myActorId)
+      !room.activeQuestion.attemptedActorIds.includes(myActorId) &&
+      !buzzLockedLocally
   );
 
   // Spacebar shortcut to buzz when buzzer is open (never hijacks typing in inputs)
   useEffect(() => {
-    if (!canBuzzNow) return;
+    if (!canBuzzNow || !buzzTurnKey) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.repeat) return;
       const target = e.target as HTMLElement | null;
@@ -86,11 +99,12 @@ export function GameBoardView({ user, room, send, onLeave, onToast }: GameBoardV
         return;
       }
       e.preventDefault();
+      setOptimisticBuzzKey(buzzTurnKey);
       send({ type: 'game:buzz' });
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [canBuzzNow, send]);
+  }, [canBuzzNow, buzzTurnKey, send]);
 
   // Subtle countdown tick cue during the last 5 seconds of answering or buzz window
   useEffect(() => {
@@ -204,7 +218,11 @@ export function GameBoardView({ user, room, send, onLeave, onToast }: GameBoardV
           <button
             type="button"
             disabled={!canBuzzNow}
-            onClick={() => send({ type: 'game:buzz' })}
+            onClick={() => {
+              if (!canBuzzNow || !buzzTurnKey) return;
+              setOptimisticBuzzKey(buzzTurnKey);
+              send({ type: 'game:buzz' });
+            }}
             aria-label="Buzzer drücken"
             className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full flex flex-col items-center justify-center font-extrabold select-none transition-all ${
               isBuzzOpen

@@ -10,6 +10,7 @@ import {
 } from '../src/types';
 import {
   canAssignRoles,
+  canDeleteSanctions,
   canManageAccounts,
   canManageContent,
   canModerateTarget,
@@ -174,10 +175,26 @@ function sanitizeFlagCode(raw: unknown): string | null {
   return /^[a-z]{2}$/.test(cleaned) ? cleaned : null;
 }
 
+function parseOptions(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const cleaned = Array.from(
+    new Set(
+      raw
+        .filter((item): item is string => typeof item === 'string')
+        .map((s) => sanitizeString(s, 100))
+        .filter(Boolean)
+    )
+  ).slice(0, 4);
+  return cleaned.length >= 2 ? cleaned : undefined;
+}
+
 function sanitizeImageUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
+  if (trimmed.startsWith('/assets/') && !trimmed.includes('..') && trimmed.length <= 400) {
+    return trimmed;
+  }
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'https:') return null;
@@ -641,6 +658,12 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
       return;
     }
 
+    if (pathname === '/api/rooms/public' && method === 'GET') {
+      const rooms = await gameManager.listPublicRooms();
+      sendJson(res, 200, { rooms });
+      return;
+    }
+
     const roomStateMatch = pathname.match(/^\/api\/rooms\/(\d{6})\/state$/);
     if (roomStateMatch && method === 'GET') {
       const sinceRaw = new URL(req.url ?? '/', 'http://localhost').searchParams.get('sinceVersion');
@@ -809,6 +832,80 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
         });
         const openReportCount = await db.countOpenReports();
         sendJson(res, 200, { report: resolved, openReportCount });
+        return;
+      }
+
+      // --- Sanction Deletion (strictly Founder & Manager only) ---
+      const deleteWarningMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/warnings\/([^/]+)$/);
+      if (deleteWarningMatch && method === 'DELETE') {
+        if (!canDeleteSanctions(user.role)) {
+          sendJson(res, 403, { error: 'Nur Founder und Manager dürfen Verwarnungen löschen.' });
+          return;
+        }
+        const targetId = sanitizeString(deleteWarningMatch[1], 64);
+        const warningId = sanitizeString(deleteWarningMatch[2], 64);
+        const result = await db.deleteWarning(targetId, warningId);
+        if (!result.user || !result.removed) {
+          sendJson(res, 404, { error: 'Verwarnung oder Account nicht gefunden.' });
+          return;
+        }
+        await db.addAuditLog({
+          action: 'sanction_delete',
+          actor: user,
+          targetLabel: `${result.user.name} (@${result.user.username})`,
+          details: `Verwarnung gelöscht: ${result.removed.reason}`,
+        });
+        sendJson(res, 200, { user: result.user });
+        return;
+      }
+
+      const deleteBanMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/ban$/);
+      if (deleteBanMatch && method === 'DELETE') {
+        if (!canDeleteSanctions(user.role)) {
+          sendJson(res, 403, { error: 'Nur Founder und Manager dürfen Sperren löschen.' });
+          return;
+        }
+        const targetId = sanitizeString(deleteBanMatch[1], 64);
+        const targetStored = await db.getUserById(targetId);
+        if (!targetStored) {
+          sendJson(res, 404, { error: 'Account nicht gefunden.' });
+          return;
+        }
+        const updated = await db.unbanUser(targetId);
+        if (!updated) {
+          sendJson(res, 404, { error: 'Account nicht gefunden.' });
+          return;
+        }
+        await db.addAuditLog({
+          action: 'sanction_delete',
+          actor: user,
+          targetLabel: `${updated.name} (@${updated.username})`,
+          details: 'Sperre nachträglich gelöscht',
+        });
+        sendJson(res, 200, { user: updated });
+        return;
+      }
+
+      const deleteReportMatch = pathname.match(/^\/api\/admin\/reports\/([^/]+)$/);
+      if (deleteReportMatch && method === 'DELETE') {
+        if (!canDeleteSanctions(user.role)) {
+          sendJson(res, 403, { error: 'Nur Founder und Manager dürfen Beschwerden/Sanktionen löschen.' });
+          return;
+        }
+        const reportId = sanitizeString(deleteReportMatch[1], 64);
+        const deleted = await db.deleteReport(reportId);
+        if (!deleted) {
+          sendJson(res, 404, { error: 'Meldung nicht gefunden.' });
+          return;
+        }
+        await db.addAuditLog({
+          action: 'sanction_delete',
+          actor: user,
+          targetLabel: `${deleted.reportedName} (@${deleted.reportedUsername})`,
+          details: `Meldung/Sanktionseintrag gelöscht (${deleted.reason}, Status: ${deleted.status})`,
+        });
+        const openReportCount = await db.countOpenReports();
+        sendJson(res, 200, { ok: true, openReportCount });
         return;
       }
 
@@ -1089,6 +1186,7 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
         const prompt = sanitizeString(body.prompt, 320);
         const answer = sanitizeString(body.answer, 120);
         const acceptedAnswers = parseAcceptedAnswers(body.acceptedAnswers);
+        const options = parseOptions(body.options);
         const flagCode = sanitizeFlagCode(body.flagCode);
         const imageUrl = sanitizeImageUrl(body.imageUrl);
 
@@ -1112,6 +1210,7 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
           prompt,
           answer,
           acceptedAnswers,
+          ...(options ? { options } : {}),
           ...(flagCode ? { flagCode } : {}),
           ...(imageUrl ? { imageUrl } : {}),
         });
@@ -1134,6 +1233,7 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
             prompt?: string;
             answer?: string;
             acceptedAnswers?: string[];
+            options?: string[] | null;
             flagCode?: string | null;
             imageUrl?: string | null;
           } = {};
@@ -1164,6 +1264,10 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
           }
           if (body.acceptedAnswers !== undefined) {
             updates.acceptedAnswers = parseAcceptedAnswers(body.acceptedAnswers);
+          }
+          if (body.options !== undefined) {
+            const parsedOpts = parseOptions(body.options);
+            updates.options = parsedOpts ?? null;
           }
           if (body.flagCode !== undefined) {
             if (typeof body.flagCode === 'string' && body.flagCode.trim()) {

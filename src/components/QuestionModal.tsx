@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { CheckCircle2, FastForward, ShieldAlert, ThumbsDown, ThumbsUp, XCircle, Zap } from 'lucide-react';
+import {
+  CheckCircle2,
+  FastForward,
+  HelpCircle,
+  ImageOff,
+  ShieldAlert,
+  ThumbsDown,
+  ThumbsUp,
+  XCircle,
+  Zap,
+} from 'lucide-react';
 import type { PublicUser, RoomSnapshot } from '../types';
 import { PlayerAvatar } from '../lib/avatars';
 
@@ -10,9 +20,13 @@ interface QuestionModalProps {
   send: (msg: Record<string, unknown>) => void;
 }
 
+const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
+
 export function QuestionModal({ user, room, nowMs, send }: QuestionModalProps) {
   const aq = room.activeQuestion;
   const [answerInput, setAnswerInput] = useState('');
+  const [imgFailed, setImgFailed] = useState(false);
+  const [optimisticBuzzKey, setOptimisticBuzzKey] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const me = room.members.find((m) => m.userId === user.id);
@@ -41,21 +55,47 @@ export function QuestionModal({ user, room, nowMs, send }: QuestionModalProps) {
           : room.teams.blue.challengeAvailable
         : me?.challengeAvailable ?? false;
 
+  const buzzTurnKey = aq ? `${aq.cellKey}:${aq.attemptedActorIds.length}` : null;
+  const buzzLockedLocally = Boolean(buzzTurnKey && optimisticBuzzKey === buzzTurnKey);
+
   const canBuzz = Boolean(
     aq &&
       aq.stage === 'buzz_open' &&
       myActorId &&
       myLives > 0 &&
-      !aq.attemptedActorIds.includes(myActorId)
+      !aq.attemptedActorIds.includes(myActorId) &&
+      !buzzLockedLocally
   );
+
+  const canChallengeInBuzz = Boolean(
+    aq &&
+      aq.stage === 'buzz_open' &&
+      aq.canChallengeLastWrong &&
+      myActorId &&
+      aq.lastWrongActorId === myActorId &&
+      myChallengeAvailable
+  );
+
+  const isMultipleChoice = Boolean(aq?.options && aq.options.length >= 2);
+  const wrongAnswerSet = new Set((aq?.wrongAnswers ?? []).map((s) => s.toLowerCase()));
 
   // Clear input whenever a new answering turn starts (e.g. after buzz steal)
   useEffect(() => {
     setAnswerInput('');
-    if (aq?.stage === 'answering' && isActiveActor) {
+    if (aq?.stage === 'answering' && isActiveActor && !isMultipleChoice) {
       setTimeout(() => inputRef.current?.focus(), 60);
     }
-  }, [aq?.cellKey, aq?.stage, aq?.actorId, isActiveActor]);
+  }, [aq?.cellKey, aq?.stage, aq?.actorId, isActiveActor, isMultipleChoice]);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [aq?.cellKey, aq?.imageUrl]);
+
+  useEffect(() => {
+    if (!aq || aq.stage !== 'buzz_open') {
+      setOptimisticBuzzKey(null);
+    }
+  }, [aq?.stage, aq?.cellKey, aq?.attemptedActorIds.length]);
 
   if (!aq) return null;
 
@@ -87,6 +127,12 @@ export function QuestionModal({ user, room, nowMs, send }: QuestionModalProps) {
     send({ type: 'game:submit_answer', answer: answerInput.trim() });
   }
 
+  function handleBuzzClick() {
+    if (!canBuzz || !buzzTurnKey) return;
+    setOptimisticBuzzKey(buzzTurnKey);
+    send({ type: 'game:buzz' });
+  }
+
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center p-2.5 sm:p-4 bg-[#030712]/80 backdrop-blur-sm">
       <div
@@ -109,8 +155,8 @@ export function QuestionModal({ user, room, nowMs, send }: QuestionModalProps) {
           </div>
         )}
 
-        {/* Top row inside popup matching reference screenshot */}
-        <div className="flex items-center justify-between gap-2 sm:gap-4 mb-4 sm:mb-7 pt-1">
+        {/* Top row inside popup */}
+        <div className="flex items-center justify-between gap-2 sm:gap-4 mb-4 sm:mb-6 pt-1">
           <div className="inline-flex items-center gap-1.5 sm:gap-2 rounded-xl bg-[#071024]/95 border border-sky-400/30 px-3 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-sm font-bold tracking-wider uppercase text-white min-w-0">
             <span className="text-sky-300 shrink-0">#</span>
             <span className="truncate">{aq.categoryName}</span>
@@ -138,7 +184,7 @@ export function QuestionModal({ user, room, nowMs, send }: QuestionModalProps) {
           </div>
         </div>
 
-        {/* Center Question Prompt + Optional Large Flag / Image */}
+        {/* Center Question Prompt + Optional Large Flag / Person Portrait */}
         <div className="text-center px-1 sm:px-6 mb-5 sm:mb-6 space-y-4 sm:space-y-5">
           <h2 className="text-xl sm:text-3xl md:text-4xl font-extrabold uppercase tracking-wide text-white leading-tight [text-wrap:balance] drop-shadow-[0_2px_10px_rgba(0,0,0,0.4)]">
             {aq.prompt}
@@ -153,17 +199,30 @@ export function QuestionModal({ user, room, nowMs, send }: QuestionModalProps) {
             </div>
           ) : aq.imageUrl ? (
             <div className="flex justify-center">
-              <img
-                src={aq.imageUrl}
-                alt="Fragebild"
-                className="w-full max-w-[340px] sm:max-w-[440px] md:max-w-[520px] max-h-72 sm:max-h-80 rounded-2xl border-2 border-sky-300/60 object-contain shadow-[0_16px_48px_rgba(0,0,0,0.55)] bg-[#060c1a]"
-              />
+              {imgFailed ? (
+                <div className="w-full max-w-[280px] sm:max-w-[320px] aspect-[4/5] rounded-2xl border-2 border-slate-600/70 bg-[#060c1a] flex flex-col items-center justify-center gap-2 text-slate-400 p-4">
+                  <ImageOff className="w-10 h-10" />
+                  <span className="text-xs sm:text-sm text-center">
+                    Bild konnte nicht geladen werden.
+                  </span>
+                </div>
+              ) : (
+                <div className="w-full max-w-[240px] sm:max-w-[300px] md:max-w-[320px] aspect-[4/5] rounded-2xl overflow-hidden border-2 border-sky-300/75 shadow-[0_16px_48px_rgba(0,0,0,0.62)] bg-[#060c1a]">
+                  <img
+                    src={aq.imageUrl}
+                    alt="Person auf dem Bild"
+                    referrerPolicy="no-referrer"
+                    onError={() => setImgFailed(true)}
+                    className="w-full h-full object-cover object-top"
+                  />
+                </div>
+              )}
             </div>
           ) : null}
         </div>
 
-        {/* Active Player/Team badge matching reference screenshot */}
-        <div className="flex justify-center mb-5 sm:mb-7">
+        {/* Active Player/Team badge */}
+        <div className="flex justify-center mb-5 sm:mb-6">
           <div
             className={`inline-flex items-center gap-2.5 sm:gap-3 rounded-full px-4 sm:px-5 py-1.5 sm:py-2 border shadow-lg max-w-full ${
               aq.stage === 'buzz_open'
@@ -196,9 +255,44 @@ export function QuestionModal({ user, room, nowMs, send }: QuestionModalProps) {
 
         {/* Stage Body */}
         {aq.stage === 'answering' && (
-          <div className="max-w-xl mx-auto">
-            {isActiveActor ? (
-              <form onSubmit={handleSubmit} className="space-y-3">
+          <div className="max-w-2xl mx-auto space-y-3">
+            {isMultipleChoice && aq.options ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
+                {aq.options.map((opt, idx) => {
+                  const eliminated = wrongAnswerSet.has(opt.toLowerCase());
+                  const canPick = isActiveActor && !eliminated;
+                  return (
+                    <button
+                      key={`${aq.cellKey}-opt-${idx}`}
+                      type="button"
+                      disabled={!canPick}
+                      onClick={() => send({ type: 'game:submit_answer', answer: opt })}
+                      className={`w-full rounded-xl px-4 py-3.5 text-left border-2 flex items-center gap-3 min-h-[54px] transition-all ${
+                        eliminated
+                          ? 'bg-rose-950/45 border-rose-500/40 text-rose-200/60 line-through cursor-not-allowed'
+                          : isActiveActor
+                            ? 'bg-[#071126]/95 border-sky-400/55 hover:border-amber-300 hover:bg-[#10254a] text-white cursor-pointer active:scale-[0.98]'
+                            : 'bg-[#071126]/70 border-sky-400/25 text-sky-100/90 cursor-default'
+                      }`}
+                    >
+                      <span
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center font-extrabold text-sm shrink-0 ${
+                          eliminated
+                            ? 'bg-rose-900/70 text-rose-300'
+                            : 'bg-sky-900/80 border border-sky-400/50 text-sky-200'
+                        }`}
+                      >
+                        {OPTION_LETTERS[idx] ?? idx + 1}
+                      </span>
+                      <span className="font-bold text-sm sm:text-base leading-snug break-words">
+                        {opt}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : isActiveActor ? (
+              <form onSubmit={handleSubmit} className="space-y-3 max-w-xl mx-auto">
                 <div className="flex flex-col sm:flex-row gap-2.5">
                   <input
                     ref={inputRef}
@@ -218,13 +312,26 @@ export function QuestionModal({ user, room, nowMs, send }: QuestionModalProps) {
                     Absenden
                   </button>
                 </div>
-                <p className="text-xs text-sky-200/80 text-center">
-                  Richtig: +{aq.points} Pkt · Falsch: −{Math.floor(aq.points / 2)} Pkt & −1 Leben
-                </p>
               </form>
             ) : (
-              <div className="rounded-xl bg-[#071126]/65 border border-sky-300/25 px-5 py-4 text-center text-sky-100 text-sm sm:text-base">
-                {aq.actorLabel} schreibt gerade die Antwort…
+              <div className="max-w-xl mx-auto rounded-xl bg-[#071126]/65 border border-sky-300/25 px-5 py-4 text-center text-sky-100 text-sm sm:text-base">
+                {aq.actorLabel} überlegt gerade…
+              </div>
+            )}
+
+            {isActiveActor && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-1 max-w-2xl mx-auto">
+                <p className="text-xs text-sky-200/80 text-center sm:text-left">
+                  Richtig: +{aq.points} Pkt · Falsch / Keine Ahnung: −{Math.floor(aq.points / 2)} Pkt & −1 Leben
+                </p>
+                <button
+                  type="button"
+                  onClick={() => send({ type: 'game:give_up' })}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#0b1833]/90 border border-slate-500/70 hover:border-rose-400 hover:text-rose-200 text-slate-200 font-semibold text-xs sm:text-sm cursor-pointer transition-colors min-h-[40px] whitespace-nowrap"
+                >
+                  <HelpCircle className="w-4 h-4 shrink-0" />
+                  Keine Ahnung
+                </button>
               </div>
             )}
           </div>
@@ -338,25 +445,74 @@ export function QuestionModal({ user, room, nowMs, send }: QuestionModalProps) {
         )}
 
         {aq.stage === 'buzz_open' && (
-          <div className="max-w-xl mx-auto flex flex-col items-center gap-4 anim-fade-up">
-            {aq.lastSubmittedAnswer && (
-              <p className="text-sm text-sky-100/90 text-center">
-                Zuletzt falsch: <span className="line-through text-rose-200">{aq.lastSubmittedAnswer}</span>
-              </p>
+          <div className="max-w-2xl mx-auto flex flex-col items-center gap-4 anim-fade-up">
+            {aq.statusMessage && (
+              <div className="w-full max-w-xl rounded-xl bg-rose-950/70 border border-rose-400/55 px-4 py-3 text-center space-y-1">
+                <p className="text-sm font-bold text-rose-100 flex items-center justify-center gap-1.5">
+                  <XCircle className="w-4 h-4 text-rose-300 shrink-0" />
+                  <span>{aq.statusMessage}</span>
+                </p>
+                {aq.lastSubmittedAnswer && (
+                  <p className="text-xs sm:text-sm text-rose-100/85">
+                    Falsch: <span className="line-through text-rose-200 font-semibold">„{aq.lastSubmittedAnswer}“</span>
+                  </p>
+                )}
+              </div>
             )}
+
+            {/* Show remaining Multiple Choice options muted during buzz_open */}
+            {isMultipleChoice && aq.options && (
+              <div className="w-full grid grid-cols-2 gap-2">
+                {aq.options.map((opt, idx) => {
+                  const eliminated = wrongAnswerSet.has(opt.toLowerCase());
+                  return (
+                    <div
+                      key={`buzz-opt-${idx}`}
+                      className={`rounded-lg px-3 py-2 border text-xs sm:text-sm flex items-center gap-2 ${
+                        eliminated
+                          ? 'bg-rose-950/40 border-rose-500/35 text-rose-200/55 line-through'
+                          : 'bg-[#071126]/70 border-sky-400/25 text-sky-100/90'
+                      }`}
+                    >
+                      <span className="font-bold text-sky-300 shrink-0">
+                        {OPTION_LETTERS[idx] ?? idx + 1}:
+                      </span>
+                      <span className="truncate">{opt}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {canBuzz ? (
               <button
                 type="button"
-                onClick={() => send({ type: 'game:buzz' })}
+                onClick={handleBuzzClick}
                 className="w-28 h-28 sm:w-32 sm:h-32 rounded-full buzz-active flex flex-col items-center justify-center text-white font-extrabold cursor-pointer select-none"
               >
                 <Zap className="w-8 h-8 sm:w-9 sm:h-9 fill-white mb-0.5" />
                 <span className="tracking-wider text-base sm:text-lg">BUZZ</span>
               </button>
+            ) : buzzLockedLocally ? (
+              <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-rose-900/80 border-2 border-rose-300 flex flex-col items-center justify-center text-rose-100 font-bold select-none">
+                <Zap className="w-7 h-7 mb-0.5 animate-pulse" />
+                <span className="text-xs tracking-wide uppercase">Prüfe…</span>
+              </div>
             ) : (
               <div className="rounded-xl bg-[#071126]/65 border border-slate-600/50 px-5 py-3 text-sm text-slate-200 text-center">
-                Andere Spieler können die Frage jetzt über den roten Buzzer abstauben.
+                Andere Spieler können die Frage jetzt sofort über den roten Buzzer abstauben.
               </div>
+            )}
+
+            {canChallengeInBuzz && (
+              <button
+                type="button"
+                onClick={() => send({ type: 'game:challenge' })}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-extrabold text-sm border border-amber-200 shadow-[0_0_24px_rgba(245,158,11,0.45)] cursor-pointer hover:brightness-110 transition-all min-h-[44px]"
+              >
+                <ShieldAlert className="w-4 h-4 shrink-0" />
+                Challenge-Joker einsetzen
+              </button>
             )}
           </div>
         )}

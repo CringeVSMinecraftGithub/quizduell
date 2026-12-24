@@ -5,6 +5,7 @@ import {
   type CategoryRecord,
   type GameMode,
   type PointValue,
+  type PublicRoomSummary,
   type PublicUser,
   type QuestionRecord,
   type QuestionVerdict,
@@ -32,10 +33,20 @@ const CHALLENGE_REJECTED_MS = 2800;
 const PRESENCE_STALE_MS = 12000;
 
 const roomKey = (code: string) => `qd:room:${code}`;
+const ROOMS_INDEX_KEY = 'qd:rooms_index';
 const roomLockKey = (code: string) => `qd:lock:room:${code}`;
 const userRoomKey = (userId: string) => `qd:user_room:${userId}`;
 const buzzLockKey = (code: string, cellKey: string, attemptCount: number) =>
   `qd:buzz:${code}:${cellKey}:${attemptCount}`;
+
+function shuffleCopy<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 
 async function withRoomLock<T>(code: string, fn: () => Promise<T>): Promise<T> {
   const store = getStore();
@@ -79,6 +90,7 @@ interface InternalQuestion {
   prompt: string;
   answer: string;
   acceptedAnswers: string[];
+  options?: string[];
   flagCode?: string;
   imageUrl?: string;
 }
@@ -94,6 +106,7 @@ interface StoredActiveQuestion extends ActiveQuestionState {
 interface StoredRoom {
   code: string;
   version: number;
+  createdAtMs?: number;
   phase: RoomPhase;
   hostUserId: string;
   settings: {
@@ -102,6 +115,7 @@ interface StoredRoom {
     livesPerActor: number;
     selectedCategoryIds: string[];
     hostPlays: boolean;
+    isPublic?: boolean;
   };
   members: StoredMember[];
   bannedUsers?: RoomBannedUser[];
@@ -439,9 +453,12 @@ function advanceAfterWrong(room: StoredRoom, aq: StoredActiveQuestion, nowMs: nu
   if (eligible.length > 0) {
     aq.stage = 'buzz_open';
     aq.deadlineMs = nowMs + BUZZ_WINDOW_MS;
+    aq.buzzedByActorId = null;
+    aq.buzzedAtMs = null;
     aq.challengeReviewerUserId = null;
     aq.challengeReviewerName = null;
   } else {
+    aq.canChallengeLastWrong = false;
     revealUnansweredAndClose(room, aq, nowMs);
   }
 }
@@ -452,37 +469,54 @@ function processWrongOutcome(
   submitted: string,
   byName: string,
   wasTimeout: boolean,
-  nowMs: number
+  nowMs: number,
+  wasGiveUp = false
 ): void {
   const penalty = Math.floor(aq.points / 2);
-  adjustActorScoreAndLives(room, aq.actorId, -penalty, -1);
-  if (!aq.attemptedActorIds.includes(aq.actorId)) {
-    aq.attemptedActorIds.push(aq.actorId);
+  const wrongActorId = aq.actorId;
+  adjustActorScoreAndLives(room, wrongActorId, -penalty, -1);
+  if (!aq.attemptedActorIds.includes(wrongActorId)) {
+    aq.attemptedActorIds.push(wrongActorId);
   }
   aq.lastSubmittedAnswer = submitted || null;
   aq.lastSubmittedByName = byName;
   aq.lastWasTimeout = wasTimeout;
+  aq.lastWasGiveUp = wasGiveUp;
   aq.lastWasCorrect = false;
-  aq.lastVerdict = wasTimeout ? 'timeout' : 'wrong';
+  aq.lastVerdict = wasGiveUp ? 'give_up' : wasTimeout ? 'timeout' : 'wrong';
+  aq.lastWrongActorId = wrongActorId;
 
-  const canChallenge =
-    !wasTimeout && submitted.length > 0 && isActorChallengeAvailable(room, aq.actorId);
-  if (canChallenge) {
-    aq.stage = 'wrong_review';
-    aq.deadlineMs = nowMs + WRONG_REVIEW_MS;
-    aq.statusMessage = `Falsch! -${penalty} Punkte & -1 Leben für ${aq.actorLabel}.`;
-    emitBanner(room, `${aq.actorLabel} liegt falsch (-${penalty} Pkt).`, 'error');
-  } else {
-    aq.statusMessage = wasTimeout
-      ? `Zeit abgelaufen! -${penalty} Punkte & -1 Leben für ${aq.actorLabel}.`
-      : `Falsch! -${penalty} Punkte & -1 Leben für ${aq.actorLabel}.`;
-    emitBanner(
-      room,
-      `${aq.actorLabel}: ${wasTimeout ? 'Zeit abgelaufen' : 'Falsch'} (-${penalty} Pkt).`,
-      'error'
-    );
-    advanceAfterWrong(room, aq, nowMs);
+  if (!wasTimeout && !wasGiveUp && submitted.length > 0) {
+    const existing = Array.isArray(aq.wrongAnswers) ? aq.wrongAnswers : [];
+    const lower = submitted.toLowerCase();
+    if (!existing.some((item) => item.toLowerCase() === lower)) {
+      aq.wrongAnswers = [...existing, submitted];
+    }
   }
+
+  // Only genuine wrong answers (not timeout, not give_up) may trigger Challenge during buzz_open
+  const isMultipleChoice = Array.isArray(aq.sourceQuestion.options) && aq.sourceQuestion.options.length >= 2;
+  const canChallenge =
+    !wasTimeout &&
+    !wasGiveUp &&
+    !isMultipleChoice &&
+    submitted.length > 0 &&
+    isActorChallengeAvailable(room, wrongActorId);
+  aq.canChallengeLastWrong = canChallenge;
+
+  if (wasGiveUp) {
+    aq.statusMessage = `Keine Ahnung! -${penalty} Punkte & -1 Leben für ${aq.actorLabel}.`;
+    emitBanner(room, `${aq.actorLabel} passt (-${penalty} Pkt) – Buzzer offen!`, 'error');
+  } else if (wasTimeout) {
+    aq.statusMessage = `Zeit abgelaufen! -${penalty} Punkte & -1 Leben für ${aq.actorLabel}.`;
+    emitBanner(room, `${aq.actorLabel}: Zeit abgelaufen (-${penalty} Pkt) – Buzzer offen!`, 'error');
+  } else {
+    aq.statusMessage = `Falsch! -${penalty} Punkte & -1 Leben für ${aq.actorLabel}.`;
+    emitBanner(room, `${aq.actorLabel} liegt falsch (-${penalty} Pkt) – Buzzer offen!`, 'error');
+  }
+
+  // Always immediately open the buzzer (or reveal if no eligible players remain)
+  advanceAfterWrong(room, aq, nowMs);
 }
 
 function finishActiveQuestion(room: StoredRoom): void {
@@ -571,6 +605,8 @@ function buildSnapshotForUser(
       categoryName: aq.categoryName,
       points: aq.points,
       prompt: aq.prompt,
+      ...(aq.options && aq.options.length >= 2 ? { options: aq.options } : {}),
+      ...(aq.wrongAnswers && aq.wrongAnswers.length > 0 ? { wrongAnswers: [...aq.wrongAnswers] } : {}),
       ...(aq.flagCode ? { flagCode: aq.flagCode } : {}),
       ...(aq.imageUrl ? { imageUrl: aq.imageUrl } : {}),
       stage: aq.stage,
@@ -585,8 +621,13 @@ function buildSnapshotForUser(
       lastSubmittedAnswer: aq.lastSubmittedAnswer,
       lastSubmittedByName: aq.lastSubmittedByName,
       lastWasTimeout: aq.lastWasTimeout,
+      lastWasGiveUp: Boolean(aq.lastWasGiveUp),
       lastWasCorrect: aq.lastWasCorrect,
       lastVerdict: aq.lastVerdict ?? null,
+      lastWrongActorId: aq.lastWrongActorId ?? null,
+      canChallengeLastWrong: Boolean(aq.canChallengeLastWrong),
+      buzzedByActorId: aq.buzzedByActorId ?? null,
+      buzzedAtMs: aq.buzzedAtMs ?? null,
       revealedAnswer: aq.revealedAnswer,
       challengeReviewerUserId: aq.challengeReviewerUserId,
       challengeReviewerName: aq.challengeReviewerName,
@@ -606,7 +647,11 @@ function buildSnapshotForUser(
     hostName: host?.name ?? 'Host',
     hostRole: (host?.role ?? 'user') as UserRole,
     hostAvatarUrl: host?.avatarUrl ?? null,
-    settings: { ...room.settings, selectedCategoryIds: [...room.settings.selectedCategoryIds] },
+    settings: {
+      ...room.settings,
+      isPublic: room.settings.isPublic !== false,
+      selectedCategoryIds: [...room.settings.selectedCategoryIds],
+    },
     members: room.members.map(({ lastSeenMs, ...m }) => ({
       ...m,
       role: (m.role ?? 'user') as UserRole,
@@ -685,6 +730,7 @@ export const gameManager = {
     const room: StoredRoom = {
       code,
       version: 1,
+      createdAtMs: nowMs,
       phase: 'lobby',
       hostUserId: user.id,
       settings: {
@@ -693,6 +739,7 @@ export const gameManager = {
         livesPerActor: 3,
         selectedCategoryIds: defaultCatIds,
         hostPlays: false,
+        isPublic: true,
       },
       members: [
         {
@@ -729,9 +776,73 @@ export const gameManager = {
       lastEventBanner: null,
     };
 
-    await store.set(roomKey(code), room, { ex: ROOM_TTL_SECONDS });
-    await store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS });
+    await Promise.all([
+      store.set(roomKey(code), room, { ex: ROOM_TTL_SECONDS }),
+      store.set(userRoomKey(user.id), code, { ex: ROOM_TTL_SECONDS }),
+      store.hset(ROOMS_INDEX_KEY, { [code]: nowMs }),
+    ]);
     return code;
+  },
+
+  async listPublicRooms(): Promise<PublicRoomSummary[]> {
+    const store = getStore();
+    const indexRaw = await store.hgetall<Record<string, number | string>>(ROOMS_INDEX_KEY);
+    if (!indexRaw) return [];
+
+    const codes = Object.keys(indexRaw).filter((c) => /^\d{6}$/.test(c));
+    if (codes.length === 0) return [];
+
+    const loaded = await Promise.all(
+      codes.map(async (code) => ({
+        code,
+        indexedAt: Number(indexRaw[code]) || 0,
+        room: await loadRoom(code),
+      }))
+    );
+
+    const staleCodes: string[] = [];
+    const summaries: PublicRoomSummary[] = [];
+
+    for (const item of loaded) {
+      if (!item.room || item.room.members.length === 0) {
+        staleCodes.push(item.code);
+        continue;
+      }
+      const r = item.room;
+      if (r.settings.isPublic === false) continue;
+      const host = r.members.find((m) => m.userId === r.hostUserId) ?? r.members[0];
+      summaries.push({
+        code: r.code,
+        hostName: host?.name ?? 'Host',
+        hostRole: (host?.role ?? 'user') as UserRole,
+        hostAvatarUrl: host?.avatarUrl ?? null,
+        mode: r.settings.mode,
+        phase: r.phase,
+        memberCount: r.members.length,
+        maxMembers: MAX_MEMBERS,
+        isPublic: true,
+        canJoin: r.phase === 'lobby' && r.members.length < MAX_MEMBERS,
+        createdAtMs: r.createdAtMs ?? item.indexedAt,
+      });
+    }
+
+    if (staleCodes.length > 0) {
+      try {
+        await store.hdel(ROOMS_INDEX_KEY, ...staleCodes);
+      } catch {
+        // Best-effort cleanup
+      }
+    }
+
+    return summaries
+      .sort((a, b) => {
+        if (a.phase === 'lobby' && b.phase !== 'lobby') return -1;
+        if (a.phase !== 'lobby' && b.phase === 'lobby') return 1;
+        if (a.canJoin && !b.canJoin) return -1;
+        if (!a.canJoin && b.canJoin) return 1;
+        return b.createdAtMs - a.createdAtMs;
+      })
+      .slice(0, 40);
   },
 
   async getRoomSnapshot(
@@ -875,7 +986,10 @@ export const gameManager = {
         if (room.phase === 'lobby') {
           room.members.splice(idx, 1);
           if (room.members.length === 0) {
-            await store.del(roomKey(code));
+            await Promise.all([
+              store.del(roomKey(code)),
+              store.hdel(ROOMS_INDEX_KEY, code),
+            ]);
             return;
           }
           if (leaving.isHost) {
@@ -1085,8 +1199,11 @@ export const gameManager = {
         if (typeof msg.answerTimeSec === 'number' && Number.isFinite(msg.answerTimeSec)) {
           room.settings.answerTimeSec = Math.max(10, Math.min(90, Math.round(msg.answerTimeSec)));
         }
+        if (typeof msg.isPublic === 'boolean') {
+          room.settings.isPublic = msg.isPublic;
+        }
         if (typeof msg.livesPerActor === 'number' && Number.isFinite(msg.livesPerActor)) {
-          const lives = Math.max(1, Math.min(6, Math.round(msg.livesPerActor)));
+          const lives = Math.max(1, Math.min(10, Math.round(msg.livesPerActor)));
           room.settings.livesPerActor = lives;
           room.members.forEach((m) => {
             m.lives = lives;
@@ -1126,12 +1243,16 @@ export const gameManager = {
           return { error: 'Keine Kategorien verfügbar.', status: 400 };
         }
 
-        const allQuestions = await db.listQuestions();
+        const [allQuestions, usageMap] = await Promise.all([
+          db.listQuestions(),
+          db.getQuestionUsageMap(),
+        ]);
         room.boardCategories = chosenCats.map((c) => ({ id: c.id, name: c.name }));
         room.boardQuestions = {};
         room.board = [];
 
         const usedSet = new Set(room.usedQuestionIds ?? []);
+        const pickedGlobalIds: string[] = [];
 
         for (const cat of chosenCats) {
           for (const pts of POINT_VALUES) {
@@ -1155,9 +1276,24 @@ export const gameManager = {
                 pool.forEach((q) => usedSet.delete(q.id));
                 sourcePool = pool;
               }
+              // Global LRU rotation across rooms & rounds: pick among the least-recently-used candidates
+              let minUsage = Infinity;
+              for (const q of sourcePool) {
+                const ts = usageMap[q.id] ?? 0;
+                if (ts < minUsage) minUsage = ts;
+              }
+              const lruCandidates = sourcePool.filter((q) => (usageMap[q.id] ?? 0) === minUsage);
               const picked: QuestionRecord =
-                sourcePool[Math.floor(Math.random() * sourcePool.length)];
+                lruCandidates[Math.floor(Math.random() * lruCandidates.length)];
               usedSet.add(picked.id);
+              pickedGlobalIds.push(picked.id);
+              usageMap[picked.id] = nowMs;
+
+              const shuffledOptions =
+                Array.isArray(picked.options) && picked.options.length >= 2
+                  ? shuffleCopy(picked.options)
+                  : undefined;
+
               room.boardQuestions[key] = {
                 cellKey: key,
                 categoryId: cat.id,
@@ -1166,6 +1302,7 @@ export const gameManager = {
                 prompt: picked.prompt,
                 answer: picked.answer,
                 acceptedAnswers: picked.acceptedAnswers,
+                ...(shuffledOptions ? { options: shuffledOptions } : {}),
                 ...(picked.flagCode ? { flagCode: picked.flagCode } : {}),
                 ...(picked.imageUrl ? { imageUrl: picked.imageUrl } : {}),
               };
@@ -1181,7 +1318,8 @@ export const gameManager = {
             }
           }
         }
-        room.usedQuestionIds = Array.from(usedSet).slice(-500);
+        room.usedQuestionIds = Array.from(usedSet).slice(-2000);
+        await db.markQuestionsUsed(pickedGlobalIds, nowMs);
 
         const lives = room.settings.livesPerActor;
         room.members.forEach((m) => {
@@ -1232,6 +1370,8 @@ export const gameManager = {
           categoryName: q.categoryName,
           points: q.points,
           prompt: q.prompt,
+          ...(q.options && q.options.length >= 2 ? { options: q.options } : {}),
+          wrongAnswers: [],
           ...(q.flagCode ? { flagCode: q.flagCode } : {}),
           ...(q.imageUrl ? { imageUrl: q.imageUrl } : {}),
           stage: 'answering',
@@ -1246,8 +1386,13 @@ export const gameManager = {
           lastSubmittedAnswer: null,
           lastSubmittedByName: null,
           lastWasTimeout: false,
+          lastWasGiveUp: false,
           lastWasCorrect: null,
           lastVerdict: null,
+          lastWrongActorId: null,
+          canChallengeLastWrong: false,
+          buzzedByActorId: null,
+          buzzedAtMs: null,
           revealedAnswer: null,
           challengeReviewerUserId: null,
           challengeReviewerName: null,
@@ -1297,6 +1442,19 @@ export const gameManager = {
         break;
       }
 
+      case 'game:give_up': {
+        if (room.phase !== 'playing' || !room.activeQuestion) break;
+        const aq = room.activeQuestion;
+        if (aq.stage !== 'answering') break;
+        const actorId = getActorIdForMember(room, member);
+        if (!actorId || actorId !== aq.actorId) {
+          return { error: 'Nur die aktive Person oder das aktive Team darf passen.', status: 403 };
+        }
+        processWrongOutcome(room, aq, '', member.name, false, nowMs, true);
+        await db.incrementUserStats(member.userId, { questionsWrong: 1 });
+        break;
+      }
+
       case 'game:skip_wrong_review': {
         if (!room.activeQuestion || room.activeQuestion.stage !== 'wrong_review') break;
         const aq = room.activeQuestion;
@@ -1308,11 +1466,18 @@ export const gameManager = {
       }
 
       case 'game:challenge': {
-        if (!room.activeQuestion || room.activeQuestion.stage !== 'wrong_review') break;
+        if (!room.activeQuestion) break;
         const aq = room.activeQuestion;
+        if (aq.stage !== 'wrong_review' && aq.stage !== 'buzz_open') {
+          return { error: 'Der Challenge-Joker kann gerade nicht mehr eingesetzt werden.', status: 409 };
+        }
         const actorId = getActorIdForMember(room, member);
-        if (!actorId || actorId !== aq.actorId) {
-          return { error: 'Nur die Person/das Team mit der falschen Antwort darf challengen.', status: 403 };
+        const eligibleChallengerId = aq.stage === 'buzz_open' ? aq.lastWrongActorId : aq.actorId;
+        if (!actorId || !eligibleChallengerId || actorId !== eligibleChallengerId) {
+          return { error: 'Nur die Person/das Team mit der letzten falschen Antwort darf challengen.', status: 403 };
+        }
+        if (aq.stage === 'buzz_open' && !aq.canChallengeLastWrong) {
+          return { error: 'Für diese Antwort ist kein Challenge-Joker möglich.', status: 409 };
         }
         if (!isActorChallengeAvailable(room, actorId)) {
           return { error: 'Kein Challenge-Joker mehr verfügbar.', status: 409 };
@@ -1328,6 +1493,13 @@ export const gameManager = {
         }
         if (!reviewer) reviewer = hostMember;
 
+        aq.actorId = actorId;
+        aq.actorLabel = getActorLabel(room, actorId);
+        aq.actorAvatarNames = getActorAvatarNames(room, actorId);
+        aq.actorAvatarUrls = getActorAvatarUrls(room, actorId);
+        aq.canChallengeLastWrong = false;
+        aq.buzzedByActorId = null;
+        aq.buzzedAtMs = null;
         aq.stage = 'challenge';
         aq.deadlineMs = null;
         aq.challengeReviewerUserId = reviewer?.userId ?? room.hostUserId;
@@ -1396,10 +1568,23 @@ export const gameManager = {
       }
 
       case 'game:buzz': {
-        if (!room.activeQuestion || room.activeQuestion.stage !== 'buzz_open') {
+        if (!room.activeQuestion) {
           return { error: 'Buzzer ist gerade nicht aktiv.', status: 409 };
         }
         const aq = room.activeQuestion;
+        if (aq.stage !== 'buzz_open') {
+          const winnerLabel = aq.buzzedByActorId
+            ? getActorLabel(room, aq.buzzedByActorId)
+            : aq.stage === 'answering' && aq.isSteal
+              ? aq.actorLabel
+              : null;
+          return {
+            error: winnerLabel
+              ? `Zu langsam! ${winnerLabel} hat zuerst gebuzzert.`
+              : 'Buzzer ist gerade nicht aktiv.',
+            status: 409,
+          };
+        }
         const actorId = getActorIdForMember(room, member);
         if (!actorId) {
           return { error: 'Zuschauer können nicht buzzern.', status: 403 };
@@ -1410,13 +1595,27 @@ export const gameManager = {
         if (aq.attemptedActorIds.includes(actorId)) {
           return { error: 'Ihr habt diese Frage bereits beantwortet.', status: 409 };
         }
+        if (aq.buzzedByActorId) {
+          const winnerLabel = getActorLabel(room, aq.buzzedByActorId);
+          return {
+            error: `Zu langsam! ${winnerLabel} hat zuerst gebuzzert.`,
+            status: 409,
+          };
+        }
 
-        // Atomic Redis NX lock prevents double-steal race across concurrent Vercel instances
+        // Strict double-lock: room lock + atomic Redis NX buzz lock
         const store = getStore();
         const lockKey = buzzLockKey(room.code, aq.cellKey, aq.attemptedActorIds.length);
         const won = await store.set(lockKey, actorId, { nx: true, ex: 30 });
         if (won !== 'OK') {
-          return { error: 'Zu langsam – jemand anderes hat schneller gebuzzert!', status: 409 };
+          const lockOwnerId = await store.get<string>(lockKey);
+          const winnerLabel = lockOwnerId ? getActorLabel(room, lockOwnerId) : null;
+          return {
+            error: winnerLabel
+              ? `Zu langsam! ${winnerLabel} hat zuerst gebuzzert.`
+              : 'Zu langsam – jemand anderes hat zuerst gebuzzert!',
+            status: 409,
+          };
         }
 
         aq.stage = 'answering';
@@ -1424,16 +1623,20 @@ export const gameManager = {
         aq.actorLabel = getActorLabel(room, actorId);
         aq.actorAvatarNames = getActorAvatarNames(room, actorId);
         aq.actorAvatarUrls = getActorAvatarUrls(room, actorId);
+        aq.buzzedByActorId = actorId;
+        aq.buzzedAtMs = nowMs;
+        aq.canChallengeLastWrong = false;
         aq.isSteal = true;
         aq.lastSubmittedAnswer = null;
         aq.lastSubmittedByName = null;
         aq.lastWasCorrect = null;
         aq.lastWasTimeout = false;
+        aq.lastWasGiveUp = false;
         aq.lastVerdict = null;
         aq.challengeVerdictBy = null;
         aq.deadlineMs = nowMs + room.settings.answerTimeSec * 1000;
-        aq.statusMessage = `${aq.actorLabel} hat gebuzzert und darf abstauben!`;
-        emitBanner(room, `${aq.actorLabel} hat gebuzzert!`, 'info');
+        aq.statusMessage = `${aq.actorLabel} hat zuerst gebuzzert und darf abstauben!`;
+        emitBanner(room, `${aq.actorLabel} hat zuerst gebuzzert!`, 'info');
         break;
       }
 
@@ -1539,7 +1742,10 @@ export const gameManager = {
         if (room.phase === 'lobby') {
           room.members.splice(idx, 1);
           if (room.members.length === 0) {
-            await store.del(roomKey(code));
+            await Promise.all([
+              store.del(roomKey(code)),
+              store.hdel(ROOMS_INDEX_KEY, code),
+            ]);
             return;
           }
           if (target.isHost) {

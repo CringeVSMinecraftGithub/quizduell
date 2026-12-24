@@ -33,6 +33,7 @@ import {
 import { apiFetch } from '../lib/api';
 import {
   canAssignRoles,
+  canDeleteSanctions,
   canManageAccounts,
   canManageContent,
   canModerateTarget,
@@ -77,6 +78,7 @@ const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   user_unban: 'Entsperrung',
   user_delete: 'Account gelöscht',
   report_resolve: 'Meldung bearbeitet',
+  sanction_delete: 'Sanktion gelöscht',
   category_delete: 'Kategorie gelöscht',
   questions_import: 'Fragen importiert',
 };
@@ -112,6 +114,7 @@ export function SettingsModal({
   const canAccounts = canManageAccounts(user.role);
   const canContent = canManageContent(user.role);
   const canRoles = canAssignRoles(user.role);
+  const canDeleteSanc = canDeleteSanctions(user.role);
   const assignableRoles = getAssignableRoles(user.role);
 
   const [tab, setTab] = useState<'profile' | 'admin'>('profile');
@@ -158,6 +161,7 @@ export function SettingsModal({
   const [qPrompt, setQPrompt] = useState('');
   const [qAnswer, setQAnswer] = useState('');
   const [qAccepted, setQAccepted] = useState('');
+  const [qOptions, setQOptions] = useState('');
   const [qFlagCode, setQFlagCode] = useState('');
   const [qImageUrl, setQImageUrl] = useState('');
 
@@ -461,6 +465,7 @@ export function SettingsModal({
     setQPrompt(q.prompt);
     setQAnswer(q.answer);
     setQAccepted(q.acceptedAnswers.filter((a) => a !== q.answer).join(', '));
+    setQOptions((q.options ?? []).join(', '));
     setQFlagCode(q.flagCode ?? '');
     setQImageUrl(q.imageUrl ?? '');
   }
@@ -471,6 +476,7 @@ export function SettingsModal({
     setQPrompt('');
     setQAnswer('');
     setQAccepted('');
+    setQOptions('');
     setQFlagCode('');
     setQImageUrl('');
   }
@@ -479,12 +485,18 @@ export function SettingsModal({
     e.preventDefault();
     setAdminError(null);
     setAdminNotice(null);
+    const parsedOptions = qOptions
+      .split(/[,;\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 4);
     const body = {
       categoryId: qCatId,
       points: qPoints,
       prompt: qPrompt.trim(),
       answer: qAnswer.trim(),
       acceptedAnswers: qAccepted,
+      options: parsedOptions.length >= 2 ? parsedOptions : null,
       flagCode: qFlagCode.trim().toLowerCase() || undefined,
       imageUrl: qImageUrl.trim() || undefined,
     };
@@ -543,6 +555,51 @@ export function SettingsModal({
       return;
     }
     setAdminNotice(`Sperre von ${target.name} aufgehoben.`);
+    await loadAdminOverview();
+  }
+
+  async function handleDeleteBan(target: PublicUser) {
+    setAdminError(null);
+    setAdminNotice(null);
+    const res = await apiFetch<{ user: PublicUser }>(`/api/admin/users/${target.id}/ban`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) {
+      setAdminError(res.error);
+      return;
+    }
+    setAdminNotice(`Sperre von ${target.name} nachträglich gelöscht.`);
+    await loadAdminOverview();
+  }
+
+  async function handleDeleteWarning(target: PublicUser, warningId: string) {
+    setAdminError(null);
+    setAdminNotice(null);
+    const res = await apiFetch<{ user: PublicUser }>(
+      `/api/admin/users/${target.id}/warnings/${warningId}`,
+      { method: 'DELETE' }
+    );
+    if (!res.ok) {
+      setAdminError(res.error);
+      return;
+    }
+    setAdminNotice(`Verwarnung von ${target.name} gelöscht.`);
+    await loadAdminOverview();
+  }
+
+  async function handleDeleteReport(reportId: string) {
+    setAdminError(null);
+    setAdminNotice(null);
+    const res = await apiFetch<{ ok: boolean; openReportCount: number }>(
+      `/api/admin/reports/${reportId}`,
+      { method: 'DELETE' }
+    );
+    if (!res.ok) {
+      setAdminError(res.error);
+      return;
+    }
+    if (onOpenReportCountChange) onOpenReportCountChange(res.data.openReportCount);
+    setAdminNotice('Meldung / Sanktionseintrag gelöscht.');
     await loadAdminOverview();
   }
 
@@ -1031,18 +1088,62 @@ export function SettingsModal({
                                       Deine Rolle darf diesen Account nicht sanktionieren.
                                     </span>
                                   )}
+                                  {canDeleteSanc && (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() =>
+                                        setPendingConfirm({
+                                          title: 'Meldung löschen?',
+                                          description: `Die Meldung gegen ${r.reportedName} wird dauerhaft aus der Liste entfernt.`,
+                                          confirmLabel: 'Ja, löschen',
+                                          onConfirm: () => {
+                                            setPendingConfirm(null);
+                                            void handleDeleteReport(r.id);
+                                          },
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg bg-[#0b162c] hover:bg-rose-950/70 border border-slate-700 hover:border-rose-400/60 text-rose-300 text-xs font-semibold cursor-pointer ml-auto"
+                                      title="Meldung löschen"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      Löschen
+                                    </button>
+                                  )}
                                 </div>
                               </div>
                             ) : (
-                              <p className="text-xs text-slate-400">
-                                Bearbeitet von{' '}
-                                <span className="text-slate-200 font-medium">
-                                  {r.resolvedByName ?? 'Team'}
-                                </span>
-                                {r.resolvedByRole ? ` (${ROLE_LABELS[r.resolvedByRole]})` : ''}
-                                {r.resolvedAt ? ` · ${formatDateTime(r.resolvedAt)}` : ''}
-                                {r.resolutionNote ? ` · Notiz: „${r.resolutionNote}“` : ''}
-                              </p>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-xs text-slate-400">
+                                  Bearbeitet von{' '}
+                                  <span className="text-slate-200 font-medium">
+                                    {r.resolvedByName ?? 'Team'}
+                                  </span>
+                                  {r.resolvedByRole ? ` (${ROLE_LABELS[r.resolvedByRole]})` : ''}
+                                  {r.resolvedAt ? ` · ${formatDateTime(r.resolvedAt)}` : ''}
+                                  {r.resolutionNote ? ` · Notiz: „${r.resolutionNote}“` : ''}
+                                </p>
+                                {canDeleteSanc && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPendingConfirm({
+                                        title: 'Sanktionseintrag löschen?',
+                                        description: `Dieser bearbeitete Eintrag für ${r.reportedName} wird dauerhaft entfernt. (Aktive Sperren/Verwarnungen können zusätzlich im Tab „Accounts“ gelöscht werden.)`,
+                                        confirmLabel: 'Ja, löschen',
+                                        onConfirm: () => {
+                                          setPendingConfirm(null);
+                                          void handleDeleteReport(r.id);
+                                        },
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0b162c] hover:bg-rose-950/70 border border-slate-700 hover:border-rose-400/60 text-rose-300 text-xs font-semibold cursor-pointer shrink-0"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Eintrag löschen
+                                  </button>
+                                )}
+                              </div>
                             )}
                           </div>
                         );
@@ -1104,14 +1205,27 @@ export function SettingsModal({
                               </select>
                             )}
 
-                            {canManageThis && banned && (
+                            {(canManageThis || canDeleteSanc) && banned && (
                               <button
                                 type="button"
-                                onClick={() => void handleUnbanUser(u)}
+                                onClick={() =>
+                                  canDeleteSanc
+                                    ? setPendingConfirm({
+                                        title: `Sperre von „${u.name}“ löschen?`,
+                                        description:
+                                          'Die aktive Sperre wird vollständig gelöscht und im Moderations-Protokoll vermerkt.',
+                                        confirmLabel: 'Ja, Sperre löschen',
+                                        onConfirm: () => {
+                                          setPendingConfirm(null);
+                                          void handleDeleteBan(u);
+                                        },
+                                      })
+                                    : void handleUnbanUser(u)
+                                }
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-950/80 border border-emerald-400/70 text-emerald-200 text-xs font-semibold cursor-pointer"
                               >
                                 <ShieldCheck className="w-3.5 h-3.5" />
-                                Sperre aufheben
+                                {canDeleteSanc ? 'Sperre löschen' : 'Sperre aufheben'}
                               </button>
                             )}
 
@@ -1252,6 +1366,46 @@ export function SettingsModal({
                               >
                                 Abbrechen
                               </button>
+                            </div>
+                          </div>
+                        )}
+                        {canDeleteSanc && u.warnings.length > 0 && (
+                          <div className="rounded-lg bg-[#0b162c]/90 border border-amber-500/30 p-3 space-y-2">
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                              Verwarnungen ({u.warnings.length})
+                            </p>
+                            <div className="space-y-1.5">
+                              {u.warnings.map((w) => (
+                                <div
+                                  key={w.id}
+                                  className="flex items-start justify-between gap-2 rounded-lg bg-[#060c1a] border border-slate-800 px-3 py-2 text-xs"
+                                >
+                                  <div className="min-w-0 space-y-0.5">
+                                    <p className="text-amber-100 break-words">{w.reason}</p>
+                                    <p className="text-[11px] text-slate-400">
+                                      Von {w.issuedBy} · {formatDateTime(w.issuedAt)}
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPendingConfirm({
+                                        title: 'Verwarnung löschen?',
+                                        description: `Die Verwarnung „${w.reason}“ wird dauerhaft vom Account ${u.name} entfernt.`,
+                                        confirmLabel: 'Ja, löschen',
+                                        onConfirm: () => {
+                                          setPendingConfirm(null);
+                                          void handleDeleteWarning(u, w.id);
+                                        },
+                                      })
+                                    }
+                                    className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-950/60 shrink-0 cursor-pointer"
+                                    title="Verwarnung löschen"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              ))}
                             </div>
                           </div>
                         )}
@@ -1485,6 +1639,14 @@ export function SettingsModal({
                         className="rounded-lg bg-[#0b162c] border border-slate-700 px-3 py-2 text-sm text-white"
                       />
                     </div>
+                    <input
+                      type="text"
+                      maxLength={450}
+                      placeholder="Multiple-Choice-Antworten (bis zu 4, mit Komma getrennt – optional)"
+                      value={qOptions}
+                      onChange={(e) => setQOptions(e.target.value)}
+                      className="w-full rounded-lg bg-[#0b162c] border border-slate-700 px-3 py-2 text-sm text-white"
+                    />
                     <button
                       type="submit"
                       className="px-5 py-2 rounded-lg point-tile text-white text-sm font-bold cursor-pointer"
