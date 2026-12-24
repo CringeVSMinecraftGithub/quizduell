@@ -199,616 +199,879 @@ function getStore() {
 }
 
 // lib/seed.ts
-var SEED_VERSION = "5";
+var SEED_VERSION = "6";
 var SEED_DATA = [
   {
     id: "cat_flaggen",
     name: "Flaggen erraten",
     questions: [
-      // 100 PTS – Einfach (original 4 kept at indices 0..3)
-      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "de", answer: "Deutschland", acceptedAnswers: ["Deutschland", "BRD", "Germany"] },
-      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "fr", answer: "Frankreich", acceptedAnswers: ["Frankreich", "France"] },
-      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "it", answer: "Italien", acceptedAnswers: ["Italien", "Italy"] },
-      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "jp", answer: "Japan", acceptedAnswers: ["Japan", "Nippon"] },
-      // 200 PTS – Mittel (original 4 kept at indices 4..7)
-      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "br", answer: "Brasilien", acceptedAnswers: ["Brasilien", "Brazil"] },
-      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ca", answer: "Kanada", acceptedAnswers: ["Kanada", "Canada"] },
-      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "au", answer: "Australien", acceptedAnswers: ["Australien", "Australia"] },
-      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "kr", answer: "S\xFCdkorea", acceptedAnswers: ["S\xFCdkorea", "Suedkorea", "Korea", "South Korea"] },
-      // 300 PTS – Schwer (original 4 kept at indices 8..11)
-      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "hr", answer: "Kroatien", acceptedAnswers: ["Kroatien", "Croatia"] },
-      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "no", answer: "Norwegen", acceptedAnswers: ["Norwegen", "Norway"] },
-      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ar", answer: "Argentinien", acceptedAnswers: ["Argentinien", "Argentina"] },
-      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "th", answer: "Thailand", acceptedAnswers: ["Thailand"] },
-      // 500 PTS – Experte (original 4 kept at indices 12..15)
-      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "kz", answer: "Kasachstan", acceptedAnswers: ["Kasachstan", "Kazakhstan"] },
-      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "bt", answer: "Bhutan", acceptedAnswers: ["Bhutan"] },
-      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "sc", answer: "Seychellen", acceptedAnswers: ["Seychellen", "Seychelles"] },
-      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ee", answer: "Estland", acceptedAnswers: ["Estland", "Estonia"] },
-      // Appended v4 flags (indices 16..23)
-      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "es", answer: "Spanien", acceptedAnswers: ["Spanien", "Spain"] },
-      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ch", answer: "Schweiz", acceptedAnswers: ["Schweiz", "Die Schweiz", "Switzerland"] },
-      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "mx", answer: "Mexiko", acceptedAnswers: ["Mexiko", "Mexico"] },
-      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "se", answer: "Schweden", acceptedAnswers: ["Schweden", "Sweden"] },
-      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "pt", answer: "Portugal", acceptedAnswers: ["Portugal"] },
-      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "za", answer: "S\xFCdafrika", acceptedAnswers: ["S\xFCdafrika", "Suedafrika", "South Africa"] },
-      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "np", answer: "Nepal", acceptedAnswers: ["Nepal"] },
-      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "lk", answer: "Sri Lanka", acceptedAnswers: ["Sri Lanka", "Ceylon"] },
-      // Appended v5 flags (indices 24..39)
-      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "us", answer: "USA", acceptedAnswers: ["USA", "Vereinigte Staaten", "Amerika", "United States"] },
-      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "gb", answer: "Gro\xDFbritannien", acceptedAnswers: ["Gro\xDFbritannien", "Grossbritannien", "Vereinigtes K\xF6nigreich", "UK", "England"] },
-      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "at", answer: "\xD6sterreich", acceptedAnswers: ["\xD6sterreich", "Oesterreich", "Austria"] },
-      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "nl", answer: "Niederlande", acceptedAnswers: ["Niederlande", "Holland", "Netherlands"] },
-      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "gr", answer: "Griechenland", acceptedAnswers: ["Griechenland", "Greece"] },
-      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "tr", answer: "T\xFCrkei", acceptedAnswers: ["T\xFCrkei", "Tuerkei", "Turkey"] },
-      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "pl", answer: "Polen", acceptedAnswers: ["Polen", "Poland"] },
-      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "dk", answer: "D\xE4nemark", acceptedAnswers: ["D\xE4nemark", "Daenemark", "Denmark"] },
-      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ie", answer: "Irland", acceptedAnswers: ["Irland", "Ireland"] },
-      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "fi", answer: "Finnland", acceptedAnswers: ["Finnland", "Finland"] },
-      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "eg", answer: "\xC4gypten", acceptedAnswers: ["\xC4gypten", "Aegypten", "Egypt"] },
-      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ua", answer: "Ukraine", acceptedAnswers: ["Ukraine"] },
-      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "cl", answer: "Chile", acceptedAnswers: ["Chile"] },
-      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "vn", answer: "Vietnam", acceptedAnswers: ["Vietnam"] },
-      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ma", answer: "Marokko", acceptedAnswers: ["Marokko", "Morocco"] },
-      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "pe", answer: "Peru", acceptedAnswers: ["Peru"] }
+      // 100 PTS – Knifflig, aber nicht alltäglich (12 Flaggen)
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "bg", answer: "Bulgarien", acceptedAnswers: ["Bulgarien", "Bulgaria"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ro", answer: "Rum\xE4nien", acceptedAnswers: ["Rum\xE4nien", "Rumaenien", "Romania"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "sk", answer: "Slowakei", acceptedAnswers: ["Slowakei", "Die Slowakei", "Slovakia"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "si", answer: "Slowenien", acceptedAnswers: ["Slowenien", "Slovenia"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "lt", answer: "Litauen", acceptedAnswers: ["Litauen", "Lithuania"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "lv", answer: "Lettland", acceptedAnswers: ["Lettland", "Latvia"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "co", answer: "Kolumbien", acceptedAnswers: ["Kolumbien", "Colombia"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "uy", answer: "Uruguay", acceptedAnswers: ["Uruguay"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "al", answer: "Albanien", acceptedAnswers: ["Albanien", "Albania"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "cr", answer: "Costa Rica", acceptedAnswers: ["Costa Rica"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "pa", answer: "Panama", acceptedAnswers: ["Panama"] },
+      { points: 100, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "gt", answer: "Guatemala", acceptedAnswers: ["Guatemala"] },
+      // 200 PTS – Seltenere Länder & Verwechslungsgefahr (12 Flaggen)
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ge", answer: "Georgien", acceptedAnswers: ["Georgien", "Georgia"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "am", answer: "Armenien", acceptedAnswers: ["Armenien", "Armenia"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "az", answer: "Aserbaidschan", acceptedAnswers: ["Aserbaidschan", "Azerbaijan"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "md", answer: "Moldau", acceptedAnswers: ["Moldau", "Moldawien", "Republik Moldau", "Moldova"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "mk", answer: "Nordmazedonien", acceptedAnswers: ["Nordmazedonien", "Mazedonien", "North Macedonia"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "me", answer: "Montenegro", acceptedAnswers: ["Montenegro"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ba", answer: "Bosnien und Herzegowina", acceptedAnswers: ["Bosnien und Herzegowina", "Bosnien", "Bosnien-Herzegowina", "Bosnia"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ec", answer: "Ecuador", acceptedAnswers: ["Ecuador"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "bo", answer: "Bolivien", acceptedAnswers: ["Bolivien", "Bolivia"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "py", answer: "Paraguay", acceptedAnswers: ["Paraguay"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "cy", answer: "Zypern", acceptedAnswers: ["Zypern", "Cyprus"] },
+      { points: 200, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "dj", answer: "Dschibuti", acceptedAnswers: ["Dschibuti", "Djibouti"] },
+      // 300 PTS – Schwer & exotisch (12 Flaggen)
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "uz", answer: "Usbekistan", acceptedAnswers: ["Usbekistan", "Uzbekistan"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "kg", answer: "Kirgisistan", acceptedAnswers: ["Kirgisistan", "Kirgistan", "Kyrgyzstan"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "tj", answer: "Tadschikistan", acceptedAnswers: ["Tadschikistan", "Tajikistan"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "mn", answer: "Mongolei", acceptedAnswers: ["Mongolei", "Mongolia"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "kh", answer: "Kambodscha", acceptedAnswers: ["Kambodscha", "Cambodia"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "la", answer: "Laos", acceptedAnswers: ["Laos"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "mm", answer: "Myanmar", acceptedAnswers: ["Myanmar", "Birma", "Burma"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "bn", answer: "Brunei", acceptedAnswers: ["Brunei", "Brunei Darussalam"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "bw", answer: "Botswana", acceptedAnswers: ["Botswana", "Botsuana"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "na", answer: "Namibia", acceptedAnswers: ["Namibia"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "km", answer: "Komoren", acceptedAnswers: ["Komoren", "Die Komoren", "Comoros"] },
+      { points: 300, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "cv", answer: "Kap Verde", acceptedAnswers: ["Kap Verde", "Cabo Verde", "Cape Verde"] },
+      // 500 PTS – Absolutes Experten-Niveau (12 sehr seltene Flaggen)
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "tm", answer: "Turkmenistan", acceptedAnswers: ["Turkmenistan"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "tl", answer: "Osttimor", acceptedAnswers: ["Osttimor", "Timor-Leste", "East Timor"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "sz", answer: "Eswatini", acceptedAnswers: ["Eswatini", "Swasiland", "Swaziland"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "ls", answer: "Lesotho", acceptedAnswers: ["Lesotho"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "sr", answer: "Suriname", acceptedAnswers: ["Suriname", "Surinam"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "gy", answer: "Guyana", acceptedAnswers: ["Guyana"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "bz", answer: "Belize", acceptedAnswers: ["Belize"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "dm", answer: "Dominica", acceptedAnswers: ["Dominica"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "lc", answer: "St. Lucia", acceptedAnswers: ["St. Lucia", "Saint Lucia", "Sankt Lucia"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "pw", answer: "Palau", acceptedAnswers: ["Palau"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "st", answer: "S\xE3o Tom\xE9 und Pr\xEDncipe", acceptedAnswers: ["S\xE3o Tom\xE9 und Pr\xEDncipe", "Sao Tome und Principe", "Sao Tome"] },
+      { points: 500, prompt: "Zu welchem Land geh\xF6rt diese Flagge?", flagCode: "vu", answer: "Vanuatu", acceptedAnswers: ["Vanuatu"] }
+    ]
+  },
+  {
+    id: "cat_historische_krimis",
+    name: "Historische Krimis",
+    questions: [
+      // 100 PTS – Bekannte Klassiker (Buch & Film/Serie)
+      { points: 100, prompt: "Wie hei\xDFt der ber\xFChmte britische Meisterdetektiv aus der Londoner Baker Street 221B?", answer: "Sherlock Holmes", acceptedAnswers: ["Sherlock Holmes", "Holmes"] },
+      { points: 100, prompt: "Welche britische Autorin schrieb \u201EMord im Orient-Express\u201C und \u201ETod auf dem Nil\u201C?", answer: "Agatha Christie", acceptedAnswers: ["Agatha Christie", "Christie"] },
+      { points: 100, prompt: "In welcher deutschen Krimiserie ermittelt Gereon Rath im Berlin der sp\xE4ten 1920er-Jahre?", answer: "Babylon Berlin", acceptedAnswers: ["Babylon Berlin"] },
+      { points: 100, prompt: "Wie hei\xDFt der belgische Meisterdetektiv mit gezwirbeltem Schnurrbart von Agatha Christie?", answer: "Hercule Poirot", acceptedAnswers: ["Hercule Poirot", "Poirot"] },
+      { points: 100, prompt: "In welchem historischen Kriminalroman von Umberto Eco geschehen r\xE4tselhafte Morde in einem mittelalterlichen Kloster?", answer: "Der Name der Rose", acceptedAnswers: ["Der Name der Rose", "Name der Rose"] },
+      { points: 100, prompt: "Welche erfolgreiche britische Gangster- und Krimiserie spielt in Birmingham nach dem Ersten Weltkrieg?", answer: "Peaky Blinders", acceptedAnswers: ["Peaky Blinders"] },
+      // 200 PTS – Mittelschwer (Romane & Klassiker)
+      { points: 200, prompt: "Wie hei\xDFt der ber\xFChmte Sherlock-Holmes-Roman \xFCber einen unheimlichen Geisterhund im Dartmoor?", answer: "Der Hund von Baskerville", acceptedAnswers: ["Der Hund von Baskerville", "Der Hund der Baskervilles", "Hund von Baskerville"] },
+      { points: 200, prompt: "Wie hei\xDFt die scharfsinnige \xE4ltere Hobby-Ermittlerin aus dem Dorf St. Mary Mead von Agatha Christie?", answer: "Miss Marple", acceptedAnswers: ["Miss Marple", "Jane Marple", "Marple"] },
+      { points: 200, prompt: "Welcher deutsche Autor verfasste die Gereon-Rath-Romane, die als Vorlage f\xFCr \u201EBabylon Berlin\u201C dienen?", answer: "Volker Kutscher", acceptedAnswers: ["Volker Kutscher", "Kutscher"] },
+      { points: 200, prompt: "Wie hei\xDFt der historische Roman von Patrick S\xFCskind \xFCber den M\xF6rder Jean-Baptiste Grenouille im Paris des 18. Jahrhunderts?", answer: "Das Parfum", acceptedAnswers: ["Das Parfum", "Parfum"] },
+      { points: 200, prompt: "Wie nennt man den ber\xFCchtigten, nie gefassten Serienm\xF6rder aus dem Londoner Stadtteil Whitechapel im Jahr 1888?", answer: "Jack the Ripper", acceptedAnswers: ["Jack the Ripper"] },
+      { points: 200, prompt: "Wie hei\xDFt Fritz Langs ber\xFChmter deutscher Krimi-Klassiker aus dem Jahr 1931 mit Peter Lorre?", answer: "M \u2013 Eine Stadt sucht einen M\xF6rder", acceptedAnswers: ["M \u2013 Eine Stadt sucht einen M\xF6rder", "M - Eine Stadt sucht einen M\xF6rder", "Eine Stadt sucht einen M\xF6rder", "M"] },
+      // 300 PTS – Anspruchsvolle Literatur & Filmgeschichte
+      { points: 300, prompt: "Wie hei\xDFt der scharfsinnige Franziskanerm\xF6nch, der in \u201EDer Name der Rose\u201C die Mordserie aufkl\xE4rt?", answer: "William von Baskerville", acceptedAnswers: ["William von Baskerville", "Bruder William", "William"] },
+      { points: 300, prompt: "Welche Kurzgeschichte von Edgar Allan Poe aus dem Jahr 1841 gilt als erste moderne Detektivgeschichte der Welt?", answer: "Die Morde in der Rue Morgue", acceptedAnswers: ["Die Morde in der Rue Morgue", "Der Doppelmord in der Rue Morgue", "Rue Morgue"] },
+      { points: 300, prompt: "Wie hei\xDFt der ber\xFChmte Film-Noir-Klassiker aus dem Nachkriegs-Wien von 1949 mit Orson Welles als Harry Lime?", answer: "Der dritte Mann", acceptedAnswers: ["Der dritte Mann", "The Third Man"] },
+      { points: 300, prompt: "Wie hei\xDFt Roman Pola\u0144skis legend\xE4rer Neo-Noir-Krimi von 1974 \xFCber einen Wasserskandal im Los Angeles der 1930er-Jahre?", answer: "Chinatown", acceptedAnswers: ["Chinatown"] },
+      { points: 300, prompt: "Wie hei\xDFt der hartgesottene Privatdetektiv in Dashiell Hammetts Roman \u201EDer Malteser Falke\u201C?", answer: "Sam Spade", acceptedAnswers: ["Sam Spade", "Spade"] },
+      { points: 300, prompt: "Wie hei\xDFt der ber\xFChmte zynische Privatdetektiv des Autors Raymond Chandler (z. B. in \u201EDer gro\xDFe Schlaf\u201C)?", answer: "Philip Marlowe", acceptedAnswers: ["Philip Marlowe", "Marlowe"] },
+      // 500 PTS – Expertenwissen
+      { points: 500, prompt: "Wie hei\xDFt der blinde ehemalige Bibliothekar, der in \u201EDer Name der Rose\u201C das vergiftete Buch versteckt?", answer: "Jorge von Burgos", acceptedAnswers: ["Jorge von Burgos", "Jorge"] },
+      { points: 500, prompt: "Wie hei\xDFt der Pariser Privatdetektiv von Edgar Allan Poe, der als Urvater aller literarischen Ermittler gilt?", answer: "Auguste Dupin", acceptedAnswers: ["Auguste Dupin", "C. Auguste Dupin", "Dupin"] },
+      { points: 500, prompt: "Wie hei\xDFt der mittelalterliche Benediktinerm\xF6nch und Hobbydetektiv in den historischen Krimis von Ellis Peters?", answer: "Bruder Cadfael", acceptedAnswers: ["Bruder Cadfael", "Cadfael"] },
+      { points: 500, prompt: "Wie hei\xDFt Fritz Langs ber\xFChmter Stummfilm-Krimi aus dem Jahr 1922 um einen genialen Verbrecher und Hypnotiseur?", answer: "Dr. Mabuse, der Spieler", acceptedAnswers: ["Dr. Mabuse, der Spieler", "Dr. Mabuse", "Doktor Mabuse"] },
+      { points: 500, prompt: "Welcher Regisseur inszenierte 1941 den Film-Noir-Klassiker \u201EDie Spur des Falken\u201C mit Humphrey Bogart?", answer: "John Huston", acceptedAnswers: ["John Huston", "Huston"] },
+      { points: 500, prompt: "Welcher Schweizer Schriftsteller verfasste 1958 das Drehbuch zum Krimi-Klassiker \u201EEs geschah am hellichten Tag\u201C?", answer: "Friedrich D\xFCrrenmatt", acceptedAnswers: ["Friedrich D\xFCrrenmatt", "D\xFCrrenmatt", "Duerrenmatt"] }
+    ]
+  },
+  {
+    id: "cat_personen",
+    name: "Wer ist diese Person?",
+    questions: [
+      // 100 PTS – Weltstars (sofort erkennbar, geprüfte Porträts)
+      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Cristiano_Ronaldo_2018.jpg/500px-Cristiano_Ronaldo_2018.jpg", answer: "Cristiano Ronaldo", acceptedAnswers: ["Cristiano Ronaldo", "Ronaldo", "CR7"] },
+      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/Lionel-Messi-Argentina-2022-FIFA-World-Cup.jpg/500px-Lionel-Messi-Argentina-2022-FIFA-World-Cup.jpg", answer: "Lionel Messi", acceptedAnswers: ["Lionel Messi", "Messi"] },
+      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c6/Taylor_Swift_2019_by_Glenn_Francis_(cropped).jpg/500px-Taylor_Swift_2019_by_Glenn_Francis_(cropped).jpg", answer: "Taylor Swift", acceptedAnswers: ["Taylor Swift", "Swift"] },
+      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Albert_Einstein_1921_by_F_Schmutzer.jpg/500px-Albert_Einstein_1921_by_F_Schmutzer.jpg", answer: "Albert Einstein", acceptedAnswers: ["Albert Einstein", "Einstein"] },
+      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/46/Leonardo_Dicaprio_Cannes_2019.jpg/500px-Leonardo_Dicaprio_Cannes_2019.jpg", answer: "Leonardo DiCaprio", acceptedAnswers: ["Leonardo DiCaprio", "DiCaprio"] },
+      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Angela_Merkel_2019_(cropped).jpg/500px-Angela_Merkel_2019_(cropped).jpg", answer: "Angela Merkel", acceptedAnswers: ["Angela Merkel", "Merkel"] },
+      // 200 PTS – Sehr bekannt
+      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Keanu_Reeves_2019_(cropped).jpg/500px-Keanu_Reeves_2019_(cropped).jpg", answer: "Keanu Reeves", acceptedAnswers: ["Keanu Reeves", "Reeves"] },
+      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Thomas_M%C3%BCller_2022_(cropped).jpg/500px-Thomas_M%C3%BCller_2022_(cropped).jpg", answer: "Thomas M\xFCller", acceptedAnswers: ["Thomas M\xFCller", "Thomas Mueller", "M\xFCller", "Mueller"] },
+      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/Brad_Pitt_2019_by_Glenn_Francis_(cropped).jpg/500px-Brad_Pitt_2019_by_Glenn_Francis_(cropped).jpg", answer: "Brad Pitt", acceptedAnswers: ["Brad Pitt", "Pitt"] },
+      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Eminem_-_Concert_for_Valor_in_Washington%2C_D.C._Nov._11%2C_2014_%282%29_%28cropped%29.jpg/500px-Eminem_-_Concert_for_Valor_in_Washington%2C_D.C._Nov._11%2C_2014_%282%29_%28cropped%29.jpg", answer: "Eminem", acceptedAnswers: ["Eminem", "Marshall Mathers", "Slim Shady"] },
+      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/Beyonce_cropped.jpg/500px-Beyonce_cropped.jpg", answer: "Beyonc\xE9", acceptedAnswers: ["Beyonc\xE9", "Beyonce", "Beyonc\xE9 Knowles"] },
+      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Rihanna_Met_Gala_2014.jpg/500px-Rihanna_Met_Gala_2014.jpg", answer: "Rihanna", acceptedAnswers: ["Rihanna"] },
+      // 300 PTS – Bekannt, etwas kniffliger
+      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Kylian_Mbapp%C3%A9_2018.jpg/500px-Kylian_Mbapp%C3%A9_2018.jpg", answer: "Kylian Mbapp\xE9", acceptedAnswers: ["Kylian Mbapp\xE9", "Kylian Mbappe", "Mbapp\xE9", "Mbappe"] },
+      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Emma_Watson_2013.jpg/500px-Emma_Watson_2013.jpg", answer: "Emma Watson", acceptedAnswers: ["Emma Watson", "Watson"] },
+      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c1/Ed_Sheeran-6886_%28cropped%29.jpg/500px-Ed_Sheeran-6886_%28cropped%29.jpg", answer: "Ed Sheeran", acceptedAnswers: ["Ed Sheeran", "Sheeran"] },
+      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/J%C3%BCrgen_Klopp.jpg/500px-J%C3%BCrgen_Klopp.jpg", answer: "J\xFCrgen Klopp", acceptedAnswers: ["J\xFCrgen Klopp", "Juergen Klopp", "Klopp"] },
+      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/Manuel_Neuer_2012_(cropped).jpg/500px-Manuel_Neuer_2012_(cropped).jpg", answer: "Manuel Neuer", acceptedAnswers: ["Manuel Neuer", "Neuer"] },
+      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/Robert_Downey_Jr._2014_Comic-Con.jpg/500px-Robert_Downey_Jr._2014_Comic-Con.jpg", answer: "Robert Downey Jr.", acceptedAnswers: ["Robert Downey Jr.", "Robert Downey Jr", "Robert Downey", "RDJ"] },
+      // 500 PTS – Kenner & historische Persönlichkeiten
+      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Tesla_circa_1890.jpeg/500px-Tesla_circa_1890.jpeg", answer: "Nikola Tesla", acceptedAnswers: ["Nikola Tesla", "Tesla"] },
+      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Marie_Curie_c._1920s.jpg/500px-Marie_Curie_c._1920s.jpg", answer: "Marie Curie", acceptedAnswers: ["Marie Curie", "Curie"] },
+      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/87/Ada_Lovelace.jpg/500px-Ada_Lovelace.jpg", answer: "Ada Lovelace", acceptedAnswers: ["Ada Lovelace", "Lovelace"] },
+      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/Cillian_Murphy-2014.jpg/500px-Cillian_Murphy-2014.jpg", answer: "Cillian Murphy", acceptedAnswers: ["Cillian Murphy", "Murphy"] },
+      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/Billie_Eilish_2019_by_Glenn_Francis.jpg/500px-Billie_Eilish_2019_by_Glenn_Francis.jpg", answer: "Billie Eilish", acceptedAnswers: ["Billie Eilish", "Eilish"] }
     ]
   },
   {
     id: "cat_abkuerzungen",
     name: "Abk\xFCrzungen",
     questions: [
+      // 100 PTS – Alltag
       { points: 100, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Ez. B.\u201C?", answer: "zum Beispiel", acceptedAnswers: ["zum Beispiel", "z.b."] },
-      { points: 100, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Eusw.\u201C?", answer: "und so weiter", acceptedAnswers: ["und so weiter", "und so weiters"] },
-      { points: 200, prompt: "Wof\xFCr steht \u201Ed. h.\u201C?", answer: "das hei\xDFt", acceptedAnswers: ["das hei\xDFt", "das heisst", "das heist"] },
-      { points: 200, prompt: "Wof\xFCr steht \u201Ebzw.\u201C?", answer: "beziehungsweise", acceptedAnswers: ["beziehungsweise"] },
-      { points: 300, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201EFAQ\u201C im Internet?", answer: "Frequently Asked Questions", acceptedAnswers: ["Frequently Asked Questions", "H\xE4ufig gestellte Fragen", "Haeufig gestellte Fragen"] },
-      { points: 300, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201EAGB\u201C?", answer: "Allgemeine Gesch\xE4ftsbedingungen", acceptedAnswers: ["Allgemeine Gesch\xE4ftsbedingungen", "Allgemeine Geschaeftsbedingungen"] },
-      { points: 500, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Eu. a. m.\u201C?", answer: "und anderes mehr", acceptedAnswers: ["und anderes mehr", "und andere mehr", "und \xE4hnliches mehr"] },
-      { points: 500, prompt: "Wof\xFCr steht das \u201EU\u201C in \u201EUSB\u201C?", answer: "Universal", acceptedAnswers: ["Universal", "Universell", "Universal Serial Bus"] },
-      // Appended v4
+      { points: 100, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Eusw.\u201C?", answer: "und so weiter", acceptedAnswers: ["und so weiter"] },
       { points: 100, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Eca.\u201C?", answer: "circa", acceptedAnswers: ["circa", "zirka", "ungef\xE4hr"] },
       { points: 100, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Evgl.\u201C?", answer: "vergleiche", acceptedAnswers: ["vergleiche"] },
+      { points: 100, prompt: "Wof\xFCr steht \u201Ed. h.\u201C?", answer: "das hei\xDFt", acceptedAnswers: ["das hei\xDFt", "das heisst", "das heist"] },
+      { points: 100, prompt: "Wof\xFCr steht \u201Ebzw.\u201C?", answer: "beziehungsweise", acceptedAnswers: ["beziehungsweise"] },
+      // 200 PTS – Geläufig
       { points: 200, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Einkl.\u201C?", answer: "inklusive", acceptedAnswers: ["inklusive", "einschlie\xDFlich"] },
       { points: 200, prompt: "Wof\xFCr steht \u201EPKW\u201C?", answer: "Personenkraftwagen", acceptedAnswers: ["Personenkraftwagen"] },
+      { points: 200, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201EAGB\u201C?", answer: "Allgemeine Gesch\xE4ftsbedingungen", acceptedAnswers: ["Allgemeine Gesch\xE4ftsbedingungen", "Allgemeine Geschaeftsbedingungen"] },
+      { points: 200, prompt: "Wof\xFCr steht \u201EPDF\u201C bei Dokumenten?", answer: "Portable Document Format", acceptedAnswers: ["Portable Document Format"] },
+      { points: 200, prompt: "Wof\xFCr steht \u201EPIN\u201C bei einer Bankkarte?", answer: "Personal Identification Number", acceptedAnswers: ["Personal Identification Number", "Pers\xF6nliche Identifikationsnummer", "Persoenliche Identifikationsnummer"] },
+      { points: 200, prompt: "Wof\xFCr steht \u201EUSB\u201C?", answer: "Universal Serial Bus", acceptedAnswers: ["Universal Serial Bus"] },
+      // 300 PTS – Mittel bis schwer
+      { points: 300, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201EFAQ\u201C im Internet?", answer: "Frequently Asked Questions", acceptedAnswers: ["Frequently Asked Questions", "H\xE4ufig gestellte Fragen", "Haeufig gestellte Fragen"] },
       { points: 300, prompt: "Wof\xFCr steht \u201EWLAN\u201C?", answer: "Wireless Local Area Network", acceptedAnswers: ["Wireless Local Area Network", "Drahtloses lokales Netzwerk"] },
       { points: 300, prompt: "Wof\xFCr steht \u201EGPS\u201C?", answer: "Global Positioning System", acceptedAnswers: ["Global Positioning System"] },
-      { points: 500, prompt: "Wof\xFCr steht \u201EPIN\u201C bei einer Bankkarte?", answer: "Personal Identification Number", acceptedAnswers: ["Personal Identification Number", "Pers\xF6nliche Identifikationsnummer", "Persoenliche Identifikationsnummer"] },
-      { points: 500, prompt: "Wof\xFCr steht \u201EPDF\u201C bei Dokumenten?", answer: "Portable Document Format", acceptedAnswers: ["Portable Document Format"] }
+      { points: 300, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Eu. a. m.\u201C?", answer: "und anderes mehr", acceptedAnswers: ["und anderes mehr", "und \xE4hnliches mehr"] },
+      { points: 300, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Eo. \xC4.\u201C?", answer: "oder \xC4hnliches", acceptedAnswers: ["oder \xC4hnliches", "oder Aehnliches", "oder \xE4hnliches"] },
+      { points: 300, prompt: "Wof\xFCr steht \u201ENATO\u201C auf Deutsch oder Englisch?", answer: "North Atlantic Treaty Organization", acceptedAnswers: ["North Atlantic Treaty Organization", "Nordatlantikpakt", "Organisation des Nordatlantikvertrags"] },
+      // 500 PTS – Lateinisch & Experten
+      { points: 500, prompt: "Wof\xFCr steht die mathematisch-lateinische Abk\xFCrzung \u201Eq. e. d.\u201C (ausgeschrieben)?", answer: "quod erat demonstrandum", acceptedAnswers: ["quod erat demonstrandum", "was zu beweisen war"] },
+      { points: 500, prompt: "Wof\xFCr steht die akademische Zeitangabe \u201Ec. t.\u201C bei Vorlesungen?", answer: "cum tempore", acceptedAnswers: ["cum tempore", "mit akademischem Viertel"] },
+      { points: 500, prompt: "Wof\xFCr steht die lateinische Abk\xFCrzung \u201Ei. e.\u201C (ausgeschrieben)?", answer: "id est", acceptedAnswers: ["id est", "das hei\xDFt", "das ist"] },
+      { points: 500, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201EN. N.\u201C in Programmen oder Verzeichnissen?", answer: "nomen nescio", acceptedAnswers: ["nomen nescio", "nomen nominandum", "Name unbekannt"] },
+      { points: 500, prompt: "Wof\xFCr steht der Zusatz \u201Ea. D.\u201C bei ehemaligen Beamten oder Offizieren?", answer: "au\xDFer Dienst", acceptedAnswers: ["au\xDFer Dienst", "ausser Dienst"] },
+      { points: 500, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201Em. W.\u201C im Schriftdeutsch?", answer: "meines Wissens", acceptedAnswers: ["meines Wissens"] }
     ]
   },
   {
     id: "cat_geografie",
     name: "Geografie",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Wie hei\xDFt die Hauptstadt von Frankreich?", answer: "Paris", acceptedAnswers: ["Paris"] },
-      { points: 100, prompt: "Auf welchem Kontinent liegt Brasilien?", answer: "S\xFCdamerika", acceptedAnswers: ["S\xFCdamerika", "Suedamerika", "Amerika"] },
-      { points: 200, prompt: "Welcher Fluss flie\xDFt direkt durch Wien, Budapest und Belgrad?", answer: "Donau", acceptedAnswers: ["Donau", "Die Donau"] },
-      { points: 200, prompt: "Wie hei\xDFt die Hauptstadt von Australien?", answer: "Canberra", acceptedAnswers: ["Canberra"] },
-      { points: 300, prompt: "In welchem Land liegt die antike Stadt Petra?", answer: "Jordanien", acceptedAnswers: ["Jordanien"] },
-      { points: 300, prompt: "Welches Land hat die meisten nat\xFCrlichen Seen der Welt?", answer: "Kanada", acceptedAnswers: ["Kanada", "Canada"] },
-      { points: 500, prompt: "Wie hei\xDFt die Hauptstadt von Kasachstan?", answer: "Astana", acceptedAnswers: ["Astana", "Nur-Sultan", "Nursultan"] },
-      { points: 500, prompt: "Welcher Staat liegt als Enklave komplett innerhalb von Rom?", answer: "Vatikanstadt", acceptedAnswers: ["Vatikanstadt", "Vatikan", "Der Vatikan"] },
-      // Appended v4
+      { points: 100, prompt: "Auf welchem Kontinent liegt Brasilien?", answer: "S\xFCdamerika", acceptedAnswers: ["S\xFCdamerika", "Suedamerika"] },
       { points: 100, prompt: "Welcher ist der gr\xF6\xDFte Ozean der Erde?", answer: "Pazifik", acceptedAnswers: ["Pazifik", "Pazifischer Ozean", "Stiller Ozean"] },
-      { points: 100, prompt: "Welches Gebirge liegt zwischen Frankreich und Spanien?", answer: "Pyren\xE4en", acceptedAnswers: ["Pyren\xE4en", "Pyrenaeen", "Die Pyren\xE4en"] },
-      { points: 200, prompt: "Durch welches Land flie\xDFt der l\xE4ngste Teil des Nils?", answer: "\xC4gypten", acceptedAnswers: ["\xC4gypten", "Aegypten", "Sudan"] },
-      { points: 200, prompt: "Wie hei\xDFt die gr\xF6\xDFte Insel der Welt?", answer: "Gr\xF6nland", acceptedAnswers: ["Gr\xF6nland", "Groenland", "Greenland"] },
-      { points: 300, prompt: "Welche W\xFCste ist die gr\xF6\xDFte hei\xDFe W\xFCste der Erde?", answer: "Sahara", acceptedAnswers: ["Sahara", "Die Sahara"] },
-      { points: 300, prompt: "Auf welchem Kontinent liegt der Mount Everest?", answer: "Asien", acceptedAnswers: ["Asien"] },
-      { points: 500, prompt: "Welcher ist der tiefste bekannte See der Welt?", answer: "Baikalsee", acceptedAnswers: ["Baikalsee", "Baikal"] },
-      { points: 500, prompt: "Welches Land besitzt die l\xE4ngste K\xFCstenlinie der Welt?", answer: "Kanada", acceptedAnswers: ["Kanada", "Canada"] },
-      // Appended v5
       { points: 100, prompt: "Welcher Fluss flie\xDFt durch London?", answer: "Themse", acceptedAnswers: ["Themse", "Thames", "Die Themse"] },
       { points: 100, prompt: "Auf welchem Kontinent liegt \xC4gypten gr\xF6\xDFtenteils?", answer: "Afrika", acceptedAnswers: ["Afrika"] },
-      { points: 200, prompt: "Wie hei\xDFt der h\xF6chste Berg Deutschlands?", answer: "Zugspitze", acceptedAnswers: ["Zugspitze", "Die Zugspitze"] },
+      { points: 100, prompt: "Wie hei\xDFt der h\xF6chste Berg Deutschlands?", answer: "Zugspitze", acceptedAnswers: ["Zugspitze", "Die Zugspitze"] },
+      // 200 PTS
+      { points: 200, prompt: "Welcher Fluss flie\xDFt direkt durch Wien, Budapest und Belgrad?", answer: "Donau", acceptedAnswers: ["Donau", "Die Donau"] },
+      { points: 200, prompt: "Wie hei\xDFt die gr\xF6\xDFte Insel der Welt?", answer: "Gr\xF6nland", acceptedAnswers: ["Gr\xF6nland", "Groenland", "Greenland"] },
+      { points: 200, prompt: "Welches Gebirge liegt zwischen Frankreich und Spanien?", answer: "Pyren\xE4en", acceptedAnswers: ["Pyren\xE4en", "Pyrenaeen", "Die Pyren\xE4en"] },
+      { points: 200, prompt: "Welche W\xFCste ist die gr\xF6\xDFte hei\xDFe W\xFCste der Erde?", answer: "Sahara", acceptedAnswers: ["Sahara", "Die Sahara"] },
       { points: 200, prompt: "Welches Meer liegt zwischen Europa und Afrika?", answer: "Mittelmeer", acceptedAnswers: ["Mittelmeer", "Das Mittelmeer"] },
-      { points: 300, prompt: "Welcher Fluss m\xFCndet bei Hamburg in die Nordsee?", answer: "Elbe", acceptedAnswers: ["Elbe", "Die Elbe"] },
-      { points: 300, prompt: "Welches Land bildet das S\xFCdende des amerikanischen Doppelkontinents gemeinsam mit Argentinien?", answer: "Chile", acceptedAnswers: ["Chile"] },
-      { points: 500, prompt: "Wie hei\xDFt der tiefste Punkt der Erdoberfl\xE4che im Pazifik?", answer: "Marianengraben", acceptedAnswers: ["Marianengraben", "Challengertief"] },
-      { points: 500, prompt: "Welche Meerenge trennt Europa von Afrika zwischen Spanien und Marokko?", answer: "Stra\xDFe von Gibraltar", acceptedAnswers: ["Stra\xDFe von Gibraltar", "Strasse von Gibraltar", "Gibraltar"] }
+      { points: 200, prompt: "Welcher Fluss m\xFCndet bei Hamburg in die Nordsee?", answer: "Elbe", acceptedAnswers: ["Elbe", "Die Elbe"] },
+      // 300 PTS
+      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt von Australien?", answer: "Canberra", acceptedAnswers: ["Canberra"] },
+      { points: 300, prompt: "In welchem Land liegt die antike Felsenstadt Petra?", answer: "Jordanien", acceptedAnswers: ["Jordanien"] },
+      { points: 300, prompt: "Welches Land besitzt die l\xE4ngste K\xFCstenlinie der Welt?", answer: "Kanada", acceptedAnswers: ["Kanada", "Canada"] },
+      { points: 300, prompt: "Welche Meerenge trennt Spanien von Marokko?", answer: "Stra\xDFe von Gibraltar", acceptedAnswers: ["Stra\xDFe von Gibraltar", "Strasse von Gibraltar", "Gibraltar"] },
+      { points: 300, prompt: "Wie hei\xDFt der tiefste bekannte See der Welt?", answer: "Baikalsee", acceptedAnswers: ["Baikalsee", "Baikal"] },
+      { points: 300, prompt: "Wie hei\xDFt der tiefste Punkt der Ozeane im Westpazifik?", answer: "Marianengraben", acceptedAnswers: ["Marianengraben", "Challengertief"] },
+      // 500 PTS
+      { points: 500, prompt: "Wie hei\xDFt das gr\xF6\xDFte Binnenland der Erde ohne Zugang zu einem Weltmeer?", answer: "Kasachstan", acceptedAnswers: ["Kasachstan", "Kazakhstan"] },
+      { points: 500, prompt: "Welcher Fluss bildet einen Gro\xDFteil der Grenze zwischen den USA und Mexiko?", answer: "Rio Grande", acceptedAnswers: ["Rio Grande", "R\xEDo Bravo"] },
+      { points: 500, prompt: "Wie hei\xDFt die Meerenge zwischen Russland und Alaska?", answer: "Beringstra\xDFe", acceptedAnswers: ["Beringstra\xDFe", "Beringstrasse", "Bering Strait"] },
+      { points: 500, prompt: "Welcher afrikanische Staat liegt vollst\xE4ndig als Enklave innerhalb S\xFCdafrikas?", answer: "Lesotho", acceptedAnswers: ["Lesotho"] },
+      { points: 500, prompt: "Wie hei\xDFt der h\xF6chste Wasserfall der Welt in Venezuela?", answer: "Salto \xC1ngel", acceptedAnswers: ["Salto \xC1ngel", "Salto Angel", "Angel Falls"] },
+      { points: 500, prompt: "Welche W\xFCste im Norden Chiles gilt als die trockenste nicht-polare W\xFCste der Erde?", answer: "Atacama", acceptedAnswers: ["Atacama", "Atacama-W\xFCste", "Atacamaw\xFCste"] }
     ]
   },
   {
     id: "cat_film_serien",
     name: "Film & Serien",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Wie hei\xDFt der Zauberlehrling mit der Blitz-Narbe auf der Stirn?", answer: "Harry Potter", acceptedAnswers: ["Harry Potter", "Potter"] },
       { points: 100, prompt: "Wie hei\xDFt der Cowboy aus \u201EToy Story\u201C?", answer: "Woody", acceptedAnswers: ["Woody", "Sheriff Woody"] },
-      { points: 200, prompt: "In welcher fiktiven Stadt lebt die gelbe Familie Simpson?", answer: "Springfield", acceptedAnswers: ["Springfield"] },
-      { points: 200, prompt: "Wie hei\xDFt die Heimatwelt der blauen Na\u2019vi in \u201EAvatar\u201C?", answer: "Pandora", acceptedAnswers: ["Pandora"] },
-      { points: 300, prompt: "Wie hei\xDFt der Regisseur von \u201EInception\u201C, \u201EInterstellar\u201C und \u201EOppenheimer\u201C?", answer: "Christopher Nolan", acceptedAnswers: ["Christopher Nolan", "Nolan"] },
-      { points: 300, prompt: "Wie hei\xDFt der Deckname von Walter White in \u201EBreaking Bad\u201C?", answer: "Heisenberg", acceptedAnswers: ["Heisenberg"] },
-      { points: 500, prompt: "Welcher Film gewann als erster nicht-englischsprachiger Film den Oscar f\xFCr den besten Film?", answer: "Parasite", acceptedAnswers: ["Parasite", "Gisaengchung"] },
-      { points: 500, prompt: "In welchem Jahr erschien der allererste \u201EStar Wars\u201C-Film im Kino?", answer: "1977", acceptedAnswers: ["1977"] },
-      // Appended v4
       { points: 100, prompt: "Wie hei\xDFt der kleine Clownfisch, der in einem Disney-Pixar-Film gesucht wird?", answer: "Nemo", acceptedAnswers: ["Nemo"] },
       { points: 100, prompt: "Welcher Superheld schwingt an Spinnennetzen durch New York?", answer: "Spider-Man", acceptedAnswers: ["Spider-Man", "Spiderman", "Peter Parker"] },
-      { points: 200, prompt: "Wie hei\xDFt der sprechende Schneemann aus \u201EDie Eisk\xF6nigin\u201C?", answer: "Olaf", acceptedAnswers: ["Olaf"] },
-      { points: 200, prompt: "Welche Netflix-Serie dreht sich um ein rotes Masken-Team bei einem Bank\xFCberfall?", answer: "Haus des Geldes", acceptedAnswers: ["Haus des Geldes", "La Casa de Papel", "Money Heist"] },
-      { points: 300, prompt: "Wer komponierte die Filmmusik zu \u201EDer K\xF6nig der L\xF6wen\u201C und \u201EInception\u201C?", answer: "Hans Zimmer", acceptedAnswers: ["Hans Zimmer", "Zimmer"] },
-      { points: 300, prompt: "In welcher Serie k\xE4mpfen H\xE4user wie Stark und Lannister um den Eisernen Thron?", answer: "Game of Thrones", acceptedAnswers: ["Game of Thrones", "Das Lied von Eis und Feuer"] },
-      { points: 500, prompt: "Welcher Film von Studio Ghibli gewann 2003 den Oscar als bester Animationsfilm?", answer: "Chihiros Reise ins Zauberland", acceptedAnswers: ["Chihiros Reise ins Zauberland", "Spirited Away", "Chihiro"] },
-      { points: 500, prompt: "Wie hei\xDFt der fiktive Staat in \u201EBlack Panther\u201C?", answer: "Wakanda", acceptedAnswers: ["Wakanda"] },
-      // Appended v5
       { points: 100, prompt: "Wie hei\xDFt der gr\xFCne Oger aus der bekannten DreamWorks-Filmreihe?", answer: "Shrek", acceptedAnswers: ["Shrek"] },
       { points: 100, prompt: "Wie hei\xDFt der L\xF6wenjunge aus \u201EDer K\xF6nig der L\xF6wen\u201C?", answer: "Simba", acceptedAnswers: ["Simba"] },
+      // 200 PTS
+      { points: 200, prompt: "In welcher fiktiven Stadt lebt die gelbe Familie Simpson?", answer: "Springfield", acceptedAnswers: ["Springfield"] },
+      { points: 200, prompt: "Wie hei\xDFt die Heimatwelt der blauen Na\u2019vi in \u201EAvatar\u201C?", answer: "Pandora", acceptedAnswers: ["Pandora"] },
+      { points: 200, prompt: "Wie hei\xDFt der sprechende Schneemann aus \u201EDie Eisk\xF6nigin\u201C?", answer: "Olaf", acceptedAnswers: ["Olaf"] },
+      { points: 200, prompt: "Welche Netflix-Serie dreht sich um ein rotes Masken-Team bei einem \xDCberfall auf die spanische Banknotendruckerei?", answer: "Haus des Geldes", acceptedAnswers: ["Haus des Geldes", "La Casa de Papel", "Money Heist"] },
       { points: 200, prompt: "Wie hei\xDFt der verr\xFCckte Piratenkapit\xE4n aus \u201EFluch der Karibik\u201C?", answer: "Jack Sparrow", acceptedAnswers: ["Jack Sparrow", "Captain Jack Sparrow"] },
       { points: 200, prompt: "In welcher Serie verschwinden Kinder im fiktiven Ort Hawkins?", answer: "Stranger Things", acceptedAnswers: ["Stranger Things"] },
-      { points: 300, prompt: "Wie hei\xDFt die Hauptfigur aus der Netflix-Serie \u201EWednesday\u201C mit Nachnamen?", answer: "Addams", acceptedAnswers: ["Addams", "Wednesday Addams"] },
+      // 300 PTS
+      { points: 300, prompt: "Wie hei\xDFt der Regisseur von \u201EInception\u201C, \u201EInterstellar\u201C und \u201EOppenheimer\u201C?", answer: "Christopher Nolan", acceptedAnswers: ["Christopher Nolan", "Nolan"] },
+      { points: 300, prompt: "Wie hei\xDFt der Deckname von Walter White in \u201EBreaking Bad\u201C?", answer: "Heisenberg", acceptedAnswers: ["Heisenberg"] },
+      { points: 300, prompt: "Wer komponierte die Filmmusik zu \u201EDer K\xF6nig der L\xF6wen\u201C und \u201EInception\u201C?", answer: "Hans Zimmer", acceptedAnswers: ["Hans Zimmer", "Zimmer"] },
+      { points: 300, prompt: "In welcher Serie k\xE4mpfen H\xE4user wie Stark und Lannister um den Eisernen Thron?", answer: "Game of Thrones", acceptedAnswers: ["Game of Thrones", "Das Lied von Eis und Feuer"] },
       { points: 300, prompt: "Welcher Regisseur schuf \u201EPulp Fiction\u201C und \u201EDjango Unchained\u201C?", answer: "Quentin Tarantino", acceptedAnswers: ["Quentin Tarantino", "Tarantino"] },
-      { points: 500, prompt: "Wie hei\xDFt der Planet, auf dem \u201EDune\u201C haupts\xE4chlich spielt?", answer: "Arrakis", acceptedAnswers: ["Arrakis", "W\xFCstenplanet"] },
-      { points: 500, prompt: "Wer verk\xF6rpert die Hauptfigur in der Serie \u201EPeaky Blinders\u201C?", answer: "Cillian Murphy", acceptedAnswers: ["Cillian Murphy", "Murphy"] }
+      { points: 300, prompt: "Wie hei\xDFt der fiktive Staat in \u201EBlack Panther\u201C?", answer: "Wakanda", acceptedAnswers: ["Wakanda"] },
+      // 500 PTS
+      { points: 500, prompt: "Welcher Film gewann 2020 als erster nicht-englischsprachiger Film den Oscar f\xFCr den besten Film?", answer: "Parasite", acceptedAnswers: ["Parasite", "Gisaengchung"] },
+      { points: 500, prompt: "In welchem Jahr erschien der allererste \u201EStar Wars\u201C-Film im Kino?", answer: "1977", acceptedAnswers: ["1977"] },
+      { points: 500, prompt: "Welcher Film von Studio Ghibli gewann 2003 den Oscar als bester Animationsfilm?", answer: "Chihiros Reise ins Zauberland", acceptedAnswers: ["Chihiros Reise ins Zauberland", "Spirited Away", "Chihiro"] },
+      { points: 500, prompt: "Wie hei\xDFt der W\xFCstenplanet, auf dem \u201EDune\u201C haupts\xE4chlich spielt?", answer: "Arrakis", acceptedAnswers: ["Arrakis"] },
+      { points: 500, prompt: "Wie hei\xDFt der japanische Regisseur des Klassikers \u201EDie sieben Samurai\u201C?", answer: "Akira Kurosawa", acceptedAnswers: ["Akira Kurosawa", "Kurosawa"] },
+      { points: 500, prompt: "Wer f\xFChrte Regie bei dem Sci-Fi-Klassiker \u201E2001: Odyssee im Weltraum\u201C?", answer: "Stanley Kubrick", acceptedAnswers: ["Stanley Kubrick", "Kubrick"] }
     ]
   },
   {
     id: "cat_sport",
     name: "Sport",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Wie viele Spieler einer Fu\xDFballmannschaft stehen regul\xE4r gleichzeitig auf dem Feld?", answer: "11", acceptedAnswers: ["11", "elf"] },
       { points: 100, prompt: "Wie viele Ringe zeigt das olympische Symbol?", answer: "5", acceptedAnswers: ["5", "f\xFCnf", "fuenf"] },
-      { points: 200, prompt: "In welcher Sportart gibt es vier \u201EGrand Slam\u201C-Turniere pro Jahr?", answer: "Tennis", acceptedAnswers: ["Tennis", "Golf"] },
-      { points: 200, prompt: "Wie viele Punkte bringt ein Treffer von hinter der Drei-Punkte-Linie im Basketball?", answer: "3", acceptedAnswers: ["3", "drei"] },
-      { points: 300, prompt: "Welches Land gewann die erste Fu\xDFball-Weltmeisterschaft im Jahr 1930?", answer: "Uruguay", acceptedAnswers: ["Uruguay"] },
-      { points: 300, prompt: "In welcher Stadt fanden die Olympischen Sommerspiele 2024 statt?", answer: "Paris", acceptedAnswers: ["Paris"] },
-      { points: 500, prompt: "Wie viele Meter betr\xE4gt die exakte offizielle Distanz eines Marathonlaufs?", answer: "42195", acceptedAnswers: ["42195", "42.195", "42,195", "42195 meter", "42,195 km", "42.195 km", "42195m"] },
-      { points: 500, prompt: "Wie hei\xDFt das ber\xFChmteste und \xE4lteste Radrennen Frankreichs?", answer: "Tour de France", acceptedAnswers: ["Tour de France", "TourdeFrance"] },
-      // Appended v4
       { points: 100, prompt: "Wie lange dauert ein regul\xE4res Fu\xDFballspiel ohne Nachspielzeit (in Minuten)?", answer: "90", acceptedAnswers: ["90", "90 minuten", "neunzig"] },
       { points: 100, prompt: "Welche Farbe hat die Karte f\xFCr einen direkten Platzverweis im Fu\xDFball?", answer: "Rot", acceptedAnswers: ["Rot", "Rote Karte"] },
+      { points: 100, prompt: "Wie hei\xDFt das ber\xFChmteste und \xE4lteste Radrennen Frankreichs?", answer: "Tour de France", acceptedAnswers: ["Tour de France", "TourdeFrance"] },
+      { points: 100, prompt: "Wie hei\xDFt der Sprinter, der den 100-Meter-Weltrekord von 9,58 Sekunden h\xE4lt?", answer: "Usain Bolt", acceptedAnswers: ["Usain Bolt", "Bolt"] },
+      // 200 PTS
+      { points: 200, prompt: "In welcher Sportart gibt es vier \u201EGrand Slam\u201C-Turniere pro Jahr?", answer: "Tennis", acceptedAnswers: ["Tennis", "Golf"] },
       { points: 200, prompt: "In welcher Sportart wird der \u201ESuper Bowl\u201C ausgetragen?", answer: "American Football", acceptedAnswers: ["American Football", "Football"] },
       { points: 200, prompt: "Wie viele Spieler stehen beim Volleyball pro Team gleichzeitig auf dem Feld?", answer: "6", acceptedAnswers: ["6", "sechs"] },
-      { points: 300, prompt: "Wie hei\xDFt das ber\xFChmte Rasen-Tennisturnier in London?", answer: "Wimbledon", acceptedAnswers: ["Wimbledon"] },
-      { points: 300, prompt: "Wer wurde 2022 in Katar mit Argentinien Fu\xDFball-Weltmeister als Kapit\xE4n?", answer: "Lionel Messi", acceptedAnswers: ["Lionel Messi", "Messi"] },
-      { points: 500, prompt: "Wie viele Minuten dauert ein regul\xE4res Eishockey-Drittel?", answer: "20", acceptedAnswers: ["20", "zwanzig", "20 minuten"] },
-      { points: 500, prompt: "Wie hei\xDFt der Sprinter, der den 100-Meter-Weltrekord von 9,58 Sekunden h\xE4lt?", answer: "Usain Bolt", acceptedAnswers: ["Usain Bolt", "Bolt"] }
+      { points: 200, prompt: "Wie hei\xDFt das ber\xFChmte Rasen-Tennisturnier in London?", answer: "Wimbledon", acceptedAnswers: ["Wimbledon"] },
+      { points: 200, prompt: "Wie viele Minuten dauert ein regul\xE4res Eishockey-Drittel?", answer: "20", acceptedAnswers: ["20", "zwanzig", "20 minuten"] },
+      { points: 200, prompt: "Wie viele Punkte bringt ein Treffer von hinter der Drei-Punkte-Linie im Basketball?", answer: "3", acceptedAnswers: ["3", "drei"] },
+      // 300 PTS
+      { points: 300, prompt: "Welches Land gewann die erste Fu\xDFball-Weltmeisterschaft im Jahr 1930?", answer: "Uruguay", acceptedAnswers: ["Uruguay"] },
+      { points: 300, prompt: "In welcher Stadt fanden die Olympischen Sommerspiele 2024 statt?", answer: "Paris", acceptedAnswers: ["Paris"] },
+      { points: 300, prompt: "Wer f\xFChrte Argentinien 2022 in Katar als Kapit\xE4n zum WM-Titel?", answer: "Lionel Messi", acceptedAnswers: ["Lionel Messi", "Messi"] },
+      { points: 300, prompt: "Welches Land gewann die meisten Fu\xDFball-Weltmeisterschaften der Herren insgesamt?", answer: "Brasilien", acceptedAnswers: ["Brasilien", "Brazil"] },
+      { points: 300, prompt: "Wie nennt man es beim Golf, wenn man ein Loch mit genau einem Schlag einlocht?", answer: "Hole-in-One", acceptedAnswers: ["Hole-in-One", "Hole in One", "Ass"] },
+      { points: 300, prompt: "Wie hei\xDFt die h\xF6chste Basketball-Profiliga in Nordamerika?", answer: "NBA", acceptedAnswers: ["NBA", "National Basketball Association"] },
+      // 500 PTS
+      { points: 500, prompt: "Wie viele Meter betr\xE4gt die exakte offizielle Distanz eines Marathonlaufs?", answer: "42195", acceptedAnswers: ["42195", "42.195", "42,195", "42195 meter", "42,195 km", "42.195 km", "42195m"] },
+      { points: 500, prompt: "Wie viele Punkte betr\xE4gt ein regul\xE4res Maximum Break in einem einzelnen Snooker-Frame?", answer: "147", acceptedAnswers: ["147"] },
+      { points: 500, prompt: "In welchem Jahr fand die erste offizielle FIFA Frauen-Fu\xDFball-Weltmeisterschaft statt?", answer: "1991", acceptedAnswers: ["1991"] },
+      { points: 500, prompt: "Wie hei\xDFt die von einem US-Hochspringer 1968 revolutionierte R\xFCckw\xE4rts-Sprungtechnik?", answer: "Fosbury-Flop", acceptedAnswers: ["Fosbury-Flop", "Fosbury Flop"] },
+      { points: 500, prompt: "In welchem franz\xF6sischen Skiort fanden 1924 die allerersten Olympischen Winterspiele statt?", answer: "Chamonix", acceptedAnswers: ["Chamonix"] },
+      { points: 500, prompt: "Welcher Leichtathlet gewann 1936 in Berlin vier olympische Goldmedaillen?", answer: "Jesse Owens", acceptedAnswers: ["Jesse Owens", "Owens"] }
     ]
   },
   {
     id: "cat_wissenschaft",
     name: "Wissenschaft",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Welches chemische Element hat das Symbol \u201EO\u201C?", answer: "Sauerstoff", acceptedAnswers: ["Sauerstoff", "Oxygen"] },
       { points: 100, prompt: "Bei wie viel Grad Celsius gefriert Wasser unter Normaldruck?", answer: "0", acceptedAnswers: ["0", "0 grad", "null", "0\xB0C", "0 c"] },
-      { points: 200, prompt: "Welcher Planet in unserem Sonnensystem wird als der \u201ERote Planet\u201C bezeichnet?", answer: "Mars", acceptedAnswers: ["Mars"] },
-      { points: 200, prompt: "Welches chemische Symbol steht f\xFCr Gold?", answer: "Au", acceptedAnswers: ["Au"] },
-      { points: 300, prompt: "Wie hei\xDFt das h\xE4rteste nat\xFCrlich vorkommende Mineral auf der Mohs-Skala?", answer: "Diamant", acceptedAnswers: ["Diamant"] },
-      { points: 300, prompt: "Welches Gas macht mit rund 78 % den gr\xF6\xDFten Teil unserer Atemluft aus?", answer: "Stickstoff", acceptedAnswers: ["Stickstoff", "Nitrogen"] },
-      { points: 500, prompt: "Welches Organ im menschlichen K\xF6rper produziert das Hormon Insulin?", answer: "Bauchspeicheldr\xFCse", acceptedAnswers: ["Bauchspeicheldr\xFCse", "Bauchspeicheldruese", "Pankreas"] },
-      { points: 500, prompt: "Wie hei\xDFt die Ma\xDFeinheit f\xFCr elektrischen Widerstand?", answer: "Ohm", acceptedAnswers: ["Ohm"] },
-      // Appended v4
       { points: 100, prompt: "Wie lautet die chemische Formel f\xFCr Wasser?", answer: "H2O", acceptedAnswers: ["H2O", "H\u2082O"] },
       { points: 100, prompt: "Bei wie viel Grad Celsius siedet Wasser auf Meeresh\xF6he?", answer: "100", acceptedAnswers: ["100", "100 grad", "100\xB0C"] },
+      { points: 100, prompt: "Welches chemische Element hat die Ordnungszahl 1 im Periodensystem?", answer: "Wasserstoff", acceptedAnswers: ["Wasserstoff", "Hydrogen", "H"] },
+      { points: 100, prompt: "Wie hei\xDFt die Einheit f\xFCr die elektrische Spannung?", answer: "Volt", acceptedAnswers: ["Volt"] },
+      // 200 PTS
+      { points: 200, prompt: "Welches chemische Symbol steht f\xFCr Gold?", answer: "Au", acceptedAnswers: ["Au"] },
       { points: 200, prompt: "Welches Metall ist bei Raumtemperatur fl\xFCssig?", answer: "Quecksilber", acceptedAnswers: ["Quecksilber", "Hg"] },
-      { points: 200, prompt: "Wie viele Knochen hat ein erwachsener Mensch ungef\xE4hr (206 oder 306)?", answer: "206", acceptedAnswers: ["206"] },
-      { points: 300, prompt: "Wer formulierte die allgemeine Relativit\xE4tstheorie?", answer: "Albert Einstein", acceptedAnswers: ["Albert Einstein", "Einstein"] },
+      { points: 200, prompt: "Wer formulierte die allgemeine Relativit\xE4tstheorie?", answer: "Albert Einstein", acceptedAnswers: ["Albert Einstein", "Einstein"] },
+      { points: 200, prompt: "Welches Gas macht mit rund 78 % den gr\xF6\xDFten Teil unserer Atemluft aus?", answer: "Stickstoff", acceptedAnswers: ["Stickstoff", "Nitrogen"] },
+      { points: 200, prompt: "Wie hei\xDFt das h\xE4rteste nat\xFCrlich vorkommende Mineral auf der Mohs-Skala?", answer: "Diamant", acceptedAnswers: ["Diamant"] },
+      { points: 200, prompt: "Welches chemische Element hat das Symbol \u201EFe\u201C?", answer: "Eisen", acceptedAnswers: ["Eisen", "Iron"] },
+      // 300 PTS
+      { points: 300, prompt: "Welches Organ im menschlichen K\xF6rper produziert das Hormon Insulin?", answer: "Bauchspeicheldr\xFCse", acceptedAnswers: ["Bauchspeicheldr\xFCse", "Bauchspeicheldruese", "Pankreas"] },
+      { points: 300, prompt: "Wie hei\xDFt die Ma\xDFeinheit f\xFCr elektrischen Widerstand?", answer: "Ohm", acceptedAnswers: ["Ohm"] },
       { points: 300, prompt: "Wie nennt man das \u201EKraftwerk\u201C innerhalb einer biologischen Zelle?", answer: "Mitochondrium", acceptedAnswers: ["Mitochondrium", "Mitochondrien"] },
-      { points: 500, prompt: "Welches chemische Element hat die Ordnungszahl 1 im Periodensystem?", answer: "Wasserstoff", acceptedAnswers: ["Wasserstoff", "Hydrogen", "H"] },
-      { points: 500, prompt: "Wie hei\xDFt die Einheit f\xFCr die elektrische Spannung?", answer: "Volt", acceptedAnswers: ["Volt"] }
+      { points: 300, prompt: "Welcher pH-Wert gilt f\xFCr reines Wasser bei Raumtemperatur als neutral?", answer: "7", acceptedAnswers: ["7", "sieben"] },
+      { points: 300, prompt: "Wie nennt man den direkten \xDCbergang eines Stoffes vom festen in den gasf\xF6rmigen Zustand?", answer: "Sublimation", acceptedAnswers: ["Sublimation", "Sublimieren"] },
+      { points: 300, prompt: "Welches Edelgas bringt in Leuchtr\xF6hren klassischerweise ein rotes Licht hervor?", answer: "Neon", acceptedAnswers: ["Neon"] },
+      // 500 PTS
+      { points: 500, prompt: "Welcher russische Chemiker ver\xF6ffentlichte 1869 das erste weithin anerkannte Periodensystem der Elemente?", answer: "Dmitri Mendelejew", acceptedAnswers: ["Dmitri Mendelejew", "Mendelejew", "Mendeleev"] },
+      { points: 500, prompt: "Wie hei\xDFt die SI-Einheit der elektrischen Ladung?", answer: "Coulomb", acceptedAnswers: ["Coulomb"] },
+      { points: 500, prompt: "Welches chemische Element besitzt im Periodensystem das Symbol \u201EW\u201C?", answer: "Wolfram", acceptedAnswers: ["Wolfram", "Tungsten"] },
+      { points: 500, prompt: "Wie hei\xDFt die SI-Einheit des physikalischen Drucks?", answer: "Pascal", acceptedAnswers: ["Pascal"] },
+      { points: 500, prompt: "Welches chemische Element tr\xE4gt das Symbol \u201EK\u201C?", answer: "Kalium", acceptedAnswers: ["Kalium", "Potassium"] },
+      { points: 500, prompt: "Wie hei\xDFt der Vorgang, bei dem L\xF6sungsmittel durch eine halbdurchl\xE4ssige Membran diffundiert?", answer: "Osmose", acceptedAnswers: ["Osmose"] }
     ]
   },
   {
     id: "cat_allgemeinwissen",
     name: "Allgemeinwissen",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Wie viele Minuten hat eine halbe Stunde?", answer: "30", acceptedAnswers: ["30", "drei\xDFig", "dreissig", "30 minuten"] },
       { points: 100, prompt: "Wie viele Tage hat ein Schaltjahr?", answer: "366", acceptedAnswers: ["366"] },
-      { points: 200, prompt: "In welcher Stadt steht das ber\xFChmte Brandenburger Tor?", answer: "Berlin", acceptedAnswers: ["Berlin"] },
-      { points: 200, prompt: "Wie viele Bundesl\xE4nder hat Deutschland?", answer: "16", acceptedAnswers: ["16", "sechzehn"] },
-      { points: 300, prompt: "Aus welchem Land stammt urspr\xFCnglich die Erfindung des Kompasses?", answer: "China", acceptedAnswers: ["China"] },
-      { points: 300, prompt: "Wie viele Sekunden hat eine ganze Stunde?", answer: "3600", acceptedAnswers: ["3600", "3.600", "3600 sekunden"] },
-      { points: 500, prompt: "In welchem Jahr fiel die Berliner Mauer?", answer: "1989", acceptedAnswers: ["1989"] },
-      { points: 500, prompt: "Wie hei\xDFt die kleinste anerkannte Hunderasse der Welt?", answer: "Chihuahua", acceptedAnswers: ["Chihuahua"] },
-      // Appended v4
+      { points: 100, prompt: "Wie viele Bundesl\xE4nder hat Deutschland?", answer: "16", acceptedAnswers: ["16", "sechzehn"] },
       { points: 100, prompt: "Wie viele Monate im Jahr haben genau 31 Tage?", answer: "7", acceptedAnswers: ["7", "sieben"] },
       { points: 100, prompt: "Welche Farbe entsteht, wenn man Blau und Gelb mischt?", answer: "Gr\xFCn", acceptedAnswers: ["Gr\xFCn", "Gruen"] },
+      { points: 100, prompt: "Wie viele Felder hat ein klassisches Schachbrett?", answer: "64", acceptedAnswers: ["64", "vierundsechzig"] },
+      // 200 PTS
       { points: 200, prompt: "Wie hei\xDFt die W\xE4hrung, die in Gro\xDFbritannien verwendet wird?", answer: "Pfund", acceptedAnswers: ["Pfund", "Britisches Pfund", "Pfund Sterling", "Pound"] },
-      { points: 200, prompt: "Wie viele Kontinente gibt es auf der Erde nach \xFCblicher Z\xE4hlung?", answer: "7", acceptedAnswers: ["7", "sieben"] },
-      { points: 300, prompt: "Wie viele Grad hat die Winkelsumme eines Dreiecks?", answer: "180", acceptedAnswers: ["180", "180 grad"] },
-      { points: 300, prompt: "In welchem Land steht der schiefe Turm von Pisa?", answer: "Italien", acceptedAnswers: ["Italien"] },
-      { points: 500, prompt: "Wie viele Felder hat ein klassisches Schachbrett?", answer: "64", acceptedAnswers: ["64", "vierundsechzig"] },
-      { points: 500, prompt: "Wie hei\xDFt das gr\xF6\xDFte Binnengew\xE4sser der Erde (eigentlich ein Salzsee)?", answer: "Kaspisches Meer", acceptedAnswers: ["Kaspisches Meer", "Kaspisee"] }
+      { points: 200, prompt: "Wie viele Sekunden hat eine ganze Stunde?", answer: "3600", acceptedAnswers: ["3600", "3.600", "3600 sekunden"] },
+      { points: 200, prompt: "Wie viele Grad hat die Winkelsumme eines Dreiecks?", answer: "180", acceptedAnswers: ["180", "180 grad"] },
+      { points: 200, prompt: "In welchem Jahr fiel die Berliner Mauer?", answer: "1989", acceptedAnswers: ["1989"] },
+      { points: 200, prompt: "Wie hei\xDFt die kleinste anerkannte Hunderasse der Welt?", answer: "Chihuahua", acceptedAnswers: ["Chihuahua"] },
+      { points: 200, prompt: "In welchem Land steht der schiefe Turm von Pisa?", answer: "Italien", acceptedAnswers: ["Italien"] },
+      // 300 PTS
+      { points: 300, prompt: "Aus welchem Land stammt urspr\xFCnglich die Erfindung des Kompasses?", answer: "China", acceptedAnswers: ["China"] },
+      { points: 300, prompt: "Wie hei\xDFt das gr\xF6\xDFte Binnengew\xE4sser der Erde (eigentlich ein Salzsee)?", answer: "Kaspisches Meer", acceptedAnswers: ["Kaspisches Meer", "Kaspisee"] },
+      { points: 300, prompt: "Wie hei\xDFt die W\xE4hrung, die in der Schweiz genutzt wird?", answer: "Schweizer Franken", acceptedAnswers: ["Schweizer Franken", "Franken", "CHF"] },
+      { points: 300, prompt: "Wie viele Z\xE4hne besitzt ein ausgewachsener Mensch normalerweise einschlie\xDFlich Weisheitsz\xE4hnen?", answer: "32", acceptedAnswers: ["32", "zweiunddrei\xDFig", "zweiunddreissig"] },
+      { points: 300, prompt: "In welcher Stadt findet jedes Jahr das ber\xFChmte M\xFCnchner Oktoberfest statt?", answer: "M\xFCnchen", acceptedAnswers: ["M\xFCnchen", "Muenchen"] },
+      { points: 300, prompt: "Wie hei\xDFt die r\xF6mische Zahl f\xFCr 500?", answer: "D", acceptedAnswers: ["D"] },
+      // 500 PTS
+      { points: 500, prompt: "Wie nennt man eine Zahl, die nur durch 1 und sich selbst teilbar ist und gr\xF6\xDFer als 1 ist?", answer: "Primzahl", acceptedAnswers: ["Primzahl"] },
+      { points: 500, prompt: "Welcher Kalender ersetzte 1582 in vielen L\xE4ndern den julianischen Kalender?", answer: "Gregorianischer Kalender", acceptedAnswers: ["Gregorianischer Kalender", "Gregorianisch"] },
+      { points: 500, prompt: "Wie viele Zeitzonen umfasst das Staatsgebiet von Frankreich inklusive seiner \xDCberseegebiete?", answer: "12", acceptedAnswers: ["12", "zw\xF6lf", "zwoelf"] },
+      { points: 500, prompt: "In welchem Jahr wurde der Euro als Bargeld in zw\xF6lf europ\xE4ischen L\xE4ndern eingef\xFChrt?", answer: "2002", acceptedAnswers: ["2002"] },
+      { points: 500, prompt: "Wie nennt man ein Vieleck mit genau zw\xF6lf Seiten?", answer: "Zw\xF6lfeck", acceptedAnswers: ["Zw\xF6lfeck", "Dodekagon", "Zwoelfeck"] },
+      { points: 500, prompt: "Welches Land schenkte den USA 1886 die Freiheitsstatue?", answer: "Frankreich", acceptedAnswers: ["Frankreich", "France"] }
     ]
   },
   {
     id: "cat_musik",
     name: "Musik",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Wie viele Saiten hat eine klassische Standard-Gitarre?", answer: "6", acceptedAnswers: ["6", "sechs"] },
-      { points: 100, prompt: "Welches Instrument spielte Wolfgang Amadeus Mozart besonders virtuos?", answer: "Klavier", acceptedAnswers: ["Klavier", "Piano", "Cembalo", "Geige", "Violine"] },
-      { points: 200, prompt: "Welche britische Band sang den Welthit \u201EBohemian Rhapsody\u201C?", answer: "Queen", acceptedAnswers: ["Queen"] },
-      { points: 200, prompt: "Wie hei\xDFt der S\xE4nger der Band \u201EColdplay\u201C?", answer: "Chris Martin", acceptedAnswers: ["Chris Martin", "Martin"] },
-      { points: 300, prompt: "Wie viele wei\xDFe Tasten besitzt ein modernes Standard-Klavier mit 88 Tasten?", answer: "52", acceptedAnswers: ["52", "zweiundf\xFCnfzig", "zweiundfuenfzig"] },
-      { points: 300, prompt: "Aus welcher Stadt stammen \u201EThe Beatles\u201C?", answer: "Liverpool", acceptedAnswers: ["Liverpool"] },
-      { points: 500, prompt: "Aus welchem Land stammt der Komponist Edvard Grieg?", answer: "Norwegen", acceptedAnswers: ["Norwegen"] },
-      { points: 500, prompt: "Wie viele Halbt\xF6ne umfasst eine komplette Oktave?", answer: "12", acceptedAnswers: ["12", "zw\xF6lf", "zwoelf"] },
-      // Appended v4
-      { points: 100, prompt: "Wie nennt man den \u201EKing of Pop\u201C?", answer: "Michael Jackson", acceptedAnswers: ["Michael Jackson", "Jackson"] },
       { points: 100, prompt: "Wie viele Saiten hat eine klassische Violine (Geige)?", answer: "4", acceptedAnswers: ["4", "vier"] },
+      { points: 100, prompt: "Wen nennt man den \u201EKing of Pop\u201C?", answer: "Michael Jackson", acceptedAnswers: ["Michael Jackson", "Jackson"] },
+      { points: 100, prompt: "In welcher \xF6sterreichischen Stadt wurde Wolfgang Amadeus Mozart geboren?", answer: "Salzburg", acceptedAnswers: ["Salzburg"] },
+      { points: 100, prompt: "Aus welchem Land kommt die Popgruppe ABBA?", answer: "Schweden", acceptedAnswers: ["Schweden"] },
+      { points: 100, prompt: "Welche britische Band sang den Welthit \u201EBohemian Rhapsody\u201C?", answer: "Queen", acceptedAnswers: ["Queen"] },
+      // 200 PTS
+      { points: 200, prompt: "Wie hei\xDFt der S\xE4nger der Band \u201EColdplay\u201C?", answer: "Chris Martin", acceptedAnswers: ["Chris Martin", "Martin"] },
+      { points: 200, prompt: "Aus welcher Stadt stammen \u201EThe Beatles\u201C?", answer: "Liverpool", acceptedAnswers: ["Liverpool"] },
       { points: 200, prompt: "Welche Band landete mit \u201ESmells Like Teen Spirit\u201C einen Grunge-Welthit?", answer: "Nirvana", acceptedAnswers: ["Nirvana"] },
       { points: 200, prompt: "Welcher deutsche Komponist schrieb die \u201E9. Sinfonie\u201C mit der \u201EOde an die Freude\u201C?", answer: "Ludwig van Beethoven", acceptedAnswers: ["Ludwig van Beethoven", "Beethoven"] },
-      { points: 300, prompt: "Wie nennt man das Taktger\xE4t, das Musikern das Tempo vorgibt?", answer: "Metronom", acceptedAnswers: ["Metronom"] },
-      { points: 300, prompt: "Aus welchem Land kommt die Popgruppe ABBA?", answer: "Schweden", acceptedAnswers: ["Schweden"] },
-      { points: 500, prompt: "In welcher Stadt wurde Wolfgang Amadeus Mozart geboren?", answer: "Salzburg", acceptedAnswers: ["Salzburg"] },
-      { points: 500, prompt: "Wie hei\xDFt das tiefste Streichinstrument im klassischen Orchester?", answer: "Kontrabass", acceptedAnswers: ["Kontrabass", "Bass"] }
+      { points: 200, prompt: "Wie nennt man das Taktger\xE4t, das Musikern das Tempo vorgibt?", answer: "Metronom", acceptedAnswers: ["Metronom"] },
+      { points: 200, prompt: "Wie hei\xDFt das tiefste Streichinstrument im klassischen Orchester?", answer: "Kontrabass", acceptedAnswers: ["Kontrabass", "Bass"] },
+      // 300 PTS
+      { points: 300, prompt: "Wie viele wei\xDFe Tasten besitzt ein modernes Standard-Klavier mit 88 Tasten?", answer: "52", acceptedAnswers: ["52", "zweiundf\xFCnfzig", "zweiundfuenfzig"] },
+      { points: 300, prompt: "Wie viele Halbt\xF6ne umfasst eine komplette Oktave?", answer: "12", acceptedAnswers: ["12", "zw\xF6lf", "zwoelf"] },
+      { points: 300, prompt: "Aus welchem Land stammt der Komponist Edvard Grieg?", answer: "Norwegen", acceptedAnswers: ["Norwegen"] },
+      { points: 300, prompt: "Welcher franz\xF6sische Komponist schuf die Oper \u201ECarmen\u201C?", answer: "Georges Bizet", acceptedAnswers: ["Georges Bizet", "Bizet"] },
+      { points: 300, prompt: "Wie hei\xDFt die bekannteste sinfonische Dichtung von Bed\u0159ich Smetana \xFCber einen Fluss in Tschechien?", answer: "Die Moldau", acceptedAnswers: ["Die Moldau", "Moldau", "Vltava"] },
+      { points: 300, prompt: "Welche Tonart gilt bei wei\xDFen Klaviertasten ab C ohne Vorzeichen als Grund-Durtonart?", answer: "C-Dur", acceptedAnswers: ["C-Dur", "C Dur", "C"] },
+      // 500 PTS
+      { points: 500, prompt: "Welcher franz\xF6sische Komponist schuf 1928 das Orchesterwerk \u201EBol\xE9ro\u201C?", answer: "Maurice Ravel", acceptedAnswers: ["Maurice Ravel", "Ravel"] },
+      { points: 500, prompt: "Wer schrieb das Libretto zu Mozarts Oper \u201EDie Zauberfl\xF6te\u201C?", answer: "Emanuel Schikaneder", acceptedAnswers: ["Emanuel Schikaneder", "Schikaneder"] },
+      { points: 500, prompt: "Wie viele Saiten hat eine klassische Doppelpedal-Konzert-Harfe normalerweise?", answer: "47", acceptedAnswers: ["47", "siebenundvierzig"] },
+      { points: 500, prompt: "Von welchem romantischen Komponisten stammt der Klavierzyklus \u201EKinderszenen\u201C mit der \u201ETr\xE4umerei\u201C?", answer: "Robert Schumann", acceptedAnswers: ["Robert Schumann", "Schumann"] },
+      { points: 500, prompt: "Wie nennt man ein musikalisches Intervall von genau sieben Halbt\xF6nen (z. B. C bis G)?", answer: "Quinte", acceptedAnswers: ["Quinte", "Reine Quinte"] },
+      { points: 500, prompt: "Welcher Komponist schuf die ber\xFChmten \u201EGoldberg-Variationen\u201C?", answer: "Johann Sebastian Bach", acceptedAnswers: ["Johann Sebastian Bach", "Bach"] }
     ]
   },
   {
     id: "cat_technik",
     name: "Technik & Gaming",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Wie hei\xDFt der rote Klempner mit M\xFCtze aus den Nintendo-Spielen?", answer: "Mario", acceptedAnswers: ["Mario", "Super Mario"] },
       { points: 100, prompt: "Welches Unternehmen entwickelte die PlayStation?", answer: "Sony", acceptedAnswers: ["Sony"] },
-      { points: 200, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201ECPU\u201C in einem Computer?", answer: "Central Processing Unit", acceptedAnswers: ["Central Processing Unit", "Zentraleinheit", "Prozessor"] },
-      { points: 200, prompt: "Wie hei\xDFt die gr\xFCne Kreatur aus Minecraft, die beim N\xE4hern explodiert?", answer: "Creeper", acceptedAnswers: ["Creeper"] },
-      { points: 300, prompt: "In welchem Jahr erschien das erste iPhone von Apple?", answer: "2007", acceptedAnswers: ["2007"] },
-      { points: 300, prompt: "Wof\xFCr steht \u201ERAM\u201C im Computer?", answer: "Random Access Memory", acceptedAnswers: ["Random Access Memory", "Arbeitsspeicher"] },
-      { points: 500, prompt: "Wie lautet der b\xFCrgerliche Name von Minecraft-Erfinder \u201ENotch\u201C?", answer: "Markus Persson", acceptedAnswers: ["Markus Persson", "Persson"] },
-      { points: 500, prompt: "Wie viele Bits bilden zusammen genau ein klassisches Byte?", answer: "8", acceptedAnswers: ["8", "acht"] },
-      // Appended v4
       { points: 100, prompt: "Welches Unternehmen stellt die Xbox-Spielkonsole her?", answer: "Microsoft", acceptedAnswers: ["Microsoft"] },
       { points: 100, prompt: "Wie hei\xDFt das gelbe Elektro-Pok\xE9mon aus der ersten Generation?", answer: "Pikachu", acceptedAnswers: ["Pikachu"] },
-      { points: 200, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201EHTML\u201C im Web?", answer: "Hypertext Markup Language", acceptedAnswers: ["Hypertext Markup Language"] },
-      { points: 200, prompt: "Wie hei\xDFt der Held mit gr\xFCnem Gewand in \u201EThe Legend of Zelda\u201C?", answer: "Link", acceptedAnswers: ["Link"] },
-      { points: 300, prompt: "Welches Unternehmen erfand die Suchmaschine Google (Gr\xFCndungsjahr 1998)?", answer: "Google", acceptedAnswers: ["Google", "Larry Page und Sergey Brin", "Alphabet"] },
-      { points: 300, prompt: "Welches Videospiel ist bekannt f\xFCr den Modus \u201EBattle Royale\u201C und das \u201EBauen\u201C von W\xE4nden?", answer: "Fortnite", acceptedAnswers: ["Fortnite"] },
-      { points: 500, prompt: "Wie hei\xDFt das Betriebssystem mit dem Pinguin \u201ETux\u201C als Maskottchen?", answer: "Linux", acceptedAnswers: ["Linux"] },
-      { points: 500, prompt: "In welchem Jahr erschien die erste Nintendo Switch?", answer: "2017", acceptedAnswers: ["2017"] }
+      { points: 100, prompt: "Wie hei\xDFt der Held mit gr\xFCnem Gewand in \u201EThe Legend of Zelda\u201C?", answer: "Link", acceptedAnswers: ["Link"] },
+      { points: 100, prompt: "Wie hei\xDFt das Betriebssystem mit dem Pinguin \u201ETux\u201C als Maskottchen?", answer: "Linux", acceptedAnswers: ["Linux"] },
+      // 200 PTS
+      { points: 200, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201ECPU\u201C in einem Computer?", answer: "Central Processing Unit", acceptedAnswers: ["Central Processing Unit", "Zentraleinheit", "Prozessor"] },
+      { points: 200, prompt: "Wie hei\xDFt die gr\xFCne Kreatur aus Minecraft, die beim N\xE4hern explodiert?", answer: "Creeper", acceptedAnswers: ["Creeper"] },
+      { points: 200, prompt: "Wof\xFCr steht \u201ERAM\u201C im Computer?", answer: "Random Access Memory", acceptedAnswers: ["Random Access Memory", "Arbeitsspeicher"] },
+      { points: 200, prompt: "Wie viele Bits bilden zusammen genau ein klassisches Byte?", answer: "8", acceptedAnswers: ["8", "acht"] },
+      { points: 200, prompt: "In welchem Jahr erschien das erste iPhone von Apple?", answer: "2007", acceptedAnswers: ["2007"] },
+      { points: 200, prompt: "In welchem Jahr erschien die erste Nintendo Switch?", answer: "2017", acceptedAnswers: ["2017"] },
+      // 300 PTS
+      { points: 300, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201EHTML\u201C im Web?", answer: "Hypertext Markup Language", acceptedAnswers: ["Hypertext Markup Language"] },
+      { points: 300, prompt: "Wie lautet der b\xFCrgerliche Name von Minecraft-Erfinder \u201ENotch\u201C?", answer: "Markus Persson", acceptedAnswers: ["Markus Persson", "Persson"] },
+      { points: 300, prompt: "Wof\xFCr steht \u201EURL\u201C bei einer Internetadresse?", answer: "Uniform Resource Locator", acceptedAnswers: ["Uniform Resource Locator"] },
+      { points: 300, prompt: "Welche Zahl steht im Bin\xE4rsystem f\xFCr die Dezimalzahl 5?", answer: "101", acceptedAnswers: ["101"] },
+      { points: 300, prompt: "Wie hei\xDFt der Standard-Port f\xFCr unverschl\xFCsseltes HTTP im Internet?", answer: "80", acceptedAnswers: ["80"] },
+      { points: 300, prompt: "Wof\xFCr steht die Dateierweiterung \u201EPNG\u201C bei Bildern?", answer: "Portable Network Graphics", acceptedAnswers: ["Portable Network Graphics"] },
+      // 500 PTS
+      { points: 500, prompt: "Welcher deutsche Ingenieur baute 1941 mit der Z3 den ersten funktionsf\xE4higen Digitalrechner der Welt?", answer: "Konrad Zuse", acceptedAnswers: ["Konrad Zuse", "Zuse"] },
+      { points: 500, prompt: "Welcher finnische Programmierer initiierte 1991 den Linux-Kernel?", answer: "Linus Torvalds", acceptedAnswers: ["Linus Torvalds", "Torvalds"] },
+      { points: 500, prompt: "\xDCber welchen Standard-TCP-Port l\xE4uft verschl\xFCsseltes HTTPS?", answer: "443", acceptedAnswers: ["443"] },
+      { points: 500, prompt: "Welchen dezimalen ASCII-Code besitzt der Gro\xDFbuchstabe \u201EA\u201C?", answer: "65", acceptedAnswers: ["65"] },
+      { points: 500, prompt: "Wer entwickelte ma\xDFgeblich die Programmiersprache C und das Betriebssystem Unix mit?", answer: "Dennis Ritchie", acceptedAnswers: ["Dennis Ritchie", "Ritchie"] },
+      { points: 500, prompt: "Wie hei\xDFt das 1969 gestartete Forschungsnetz, das als Vorl\xE4ufer des heutigen Internets gilt?", answer: "ARPANET", acceptedAnswers: ["ARPANET", "Arpanet"] }
     ]
   },
   {
     id: "cat_geschichte",
     name: "Geschichte",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "In welchem Land stehen die ber\xFChmten Pyramiden von Gizeh?", answer: "\xC4gypten", acceptedAnswers: ["\xC4gypten", "Aegypten"] },
       { points: 100, prompt: "Wie hie\xDF das Schiff, das 1912 auf seiner Jungfernfahrt sank?", answer: "Titanic", acceptedAnswers: ["Titanic", "RMS Titanic"] },
+      { points: 100, prompt: "In welchem Jahr landeten die ersten Menschen auf dem Mond?", answer: "1969", acceptedAnswers: ["1969"] },
+      { points: 100, prompt: "In welchem Jahr endete der Zweite Weltkrieg in Europa?", answer: "1945", acceptedAnswers: ["1945"] },
+      { points: 100, prompt: "In welchem Jahr wurde Deutschland wiedervereinigt?", answer: "1990", acceptedAnswers: ["1990"] },
+      { points: 100, prompt: "Welcher r\xF6mische Feldherr wurde an den Iden des M\xE4rz ermordet?", answer: "Julius Caesar", acceptedAnswers: ["Julius Caesar", "Caesar", "C\xE4sar", "Julius C\xE4sar"] },
+      // 200 PTS
       { points: 200, prompt: "Wer entdeckte im Jahr 1492 Amerika im Auftrag Spaniens?", answer: "Christoph Kolumbus", acceptedAnswers: ["Christoph Kolumbus", "Kolumbus", "Columbus", "Christopher Columbus"] },
       { points: 200, prompt: "Welcher Erfinder entwickelte in Mainz den modernen Buchdruck mit beweglichen Lettern?", answer: "Johannes Gutenberg", acceptedAnswers: ["Johannes Gutenberg", "Gutenberg"] },
-      { points: 300, prompt: "In welchem Jahr landeten die ersten Menschen auf dem Mond?", answer: "1969", acceptedAnswers: ["1969"] },
-      { points: 300, prompt: "Wie hie\xDF die letzte Pharaonin \xC4gyptens?", answer: "Kleopatra", acceptedAnswers: ["Kleopatra", "Cleopatra", "Kleopatra VII"] },
-      { points: 500, prompt: "In welchem Jahr begann der Erste Weltkrieg?", answer: "1914", acceptedAnswers: ["1914"] },
-      { points: 500, prompt: "Welche Mauer trennte Rom nicht, sondern lag in Gro\xDFbritannien als r\xF6mischer Grenzwall?", answer: "Hadrianswall", acceptedAnswers: ["Hadrianswall", "Hadrians Wall", "Wall des Hadrian"] },
-      // Appended v4
-      { points: 100, prompt: "Welcher r\xF6mische Feldherr wurde an den Iden des M\xE4rz ermordet?", answer: "Julius Caesar", acceptedAnswers: ["Julius Caesar", "Caesar", "C\xE4sar", "Julius C\xE4sar"] },
-      { points: 100, prompt: "In welchem Jahr wurde Deutschland wiedervereinigt?", answer: "1990", acceptedAnswers: ["1990"] },
-      { points: 200, prompt: "Welches antike Weltwunder war ein riesiger Leuchtturm in \xC4gypten?", answer: "Leuchtturm von Alexandria", acceptedAnswers: ["Leuchtturm von Alexandria", "Pharos", "Alexandria"] },
+      { points: 200, prompt: "Wie hie\xDF die letzte Pharaonin \xC4gyptens?", answer: "Kleopatra", acceptedAnswers: ["Kleopatra", "Cleopatra", "Kleopatra VII"] },
       { points: 200, prompt: "Wie hie\xDF der erste Bundeskanzler der Bundesrepublik Deutschland?", answer: "Konrad Adenauer", acceptedAnswers: ["Konrad Adenauer", "Adenauer"] },
-      { points: 300, prompt: "In welchem Jahr endete der Zweite Weltkrieg in Europa?", answer: "1945", acceptedAnswers: ["1945"] },
-      { points: 300, prompt: "Welcher Vulkan versch\xFCttete im Jahr 79 n. Chr. die r\xF6mische Stadt Pompeji?", answer: "Vesuv", acceptedAnswers: ["Vesuv", "Der Vesuv"] },
-      { points: 500, prompt: "In welchem Jahr begann die Franz\xF6sische Revolution?", answer: "1789", acceptedAnswers: ["1789"] },
-      { points: 500, prompt: "Wie hie\xDF die antike Handelsstadt in Nordafrika, die gegen Rom die Punischen Kriege f\xFChrte?", answer: "Karthago", acceptedAnswers: ["Karthago", "Carthago"] }
+      { points: 200, prompt: "In welchem Jahr begann der Erste Weltkrieg?", answer: "1914", acceptedAnswers: ["1914"] },
+      { points: 200, prompt: "Welcher Vulkan versch\xFCttete im Jahr 79 n. Chr. die r\xF6mische Stadt Pompeji?", answer: "Vesuv", acceptedAnswers: ["Vesuv", "Der Vesuv"] },
+      // 300 PTS
+      { points: 300, prompt: "In welchem Jahr begann die Franz\xF6sische Revolution?", answer: "1789", acceptedAnswers: ["1789"] },
+      { points: 300, prompt: "Wie hie\xDF die antike Handelsstadt in Nordafrika, die gegen Rom die Punischen Kriege f\xFChrte?", answer: "Karthago", acceptedAnswers: ["Karthago", "Carthago"] },
+      { points: 300, prompt: "Welches antike Weltwunder war ein riesiger Leuchtturm in \xC4gypten?", answer: "Leuchtturm von Alexandria", acceptedAnswers: ["Leuchtturm von Alexandria", "Pharos", "Alexandria"] },
+      { points: 300, prompt: "Welche r\xF6mische Mauer trennte Nordengland vom Gebiet der Pikten?", answer: "Hadrianswall", acceptedAnswers: ["Hadrianswall", "Hadrians Wall", "Wall des Hadrian"] },
+      { points: 300, prompt: "In welchem Jahr ver\xF6ffentlichte Martin Luther der \xDCberlieferung nach seine 95 Thesen?", answer: "1517", acceptedAnswers: ["1517"] },
+      { points: 300, prompt: "In welchem Jahr wurde der Vertrag von Versailles unterzeichnet?", answer: "1919", acceptedAnswers: ["1919"] },
+      // 500 PTS
+      { points: 500, prompt: "In welchem Jahr beendete der Westf\xE4lische Frieden den Drei\xDFigj\xE4hrigen Krieg?", answer: "1648", acceptedAnswers: ["1648"] },
+      { points: 500, prompt: "In welchem Jahr unterzeichnete der englische K\xF6nig Johann Ohneland die Magna Carta?", answer: "1215", acceptedAnswers: ["1215"] },
+      { points: 500, prompt: "In welchem Jahr eroberten die Osmanen die Stadt Konstantinopel?", answer: "1453", acceptedAnswers: ["1453"] },
+      { points: 500, prompt: "In welchem Jahr nach Christus fand die ber\xFChmte Varusschlacht im Teutoburger Wald statt?", answer: "9", acceptedAnswers: ["9", "9 n. chr.", "9 n. chr", "9 n chr"] },
+      { points: 500, prompt: "In welchem Jahr wurde Karl der Gro\xDFe in Rom zum Kaiser gekr\xF6nt?", answer: "800", acceptedAnswers: ["800"] },
+      { points: 500, prompt: "In welchem Jahr fand die entscheidende Schlacht bei Waterloo statt?", answer: "1815", acceptedAnswers: ["1815"] }
     ]
   },
   {
     id: "cat_essen",
     name: "Essen & Trinken",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Aus welchem Land stammt urspr\xFCnglich die Pizza?", answer: "Italien", acceptedAnswers: ["Italien"] },
       { points: 100, prompt: "Was ist die Hauptzutat von Guacamole?", answer: "Avocado", acceptedAnswers: ["Avocado", "Avocados"] },
-      { points: 200, prompt: "Aus welchem Getreide wird klassisches japanisches Sushi haupts\xE4chlich gerollt?", answer: "Reis", acceptedAnswers: ["Reis", "Sushireis"] },
-      { points: 200, prompt: "Welche Frucht liefert die Grundlage f\xFCr Rosinen?", answer: "Weintraube", acceptedAnswers: ["Weintraube", "Traube", "Trauben", "Weintrauben"] },
-      { points: 300, prompt: "Welches Gew\xFCrz gilt als das teuerste der Welt?", answer: "Safran", acceptedAnswers: ["Safran"] },
-      { points: 300, prompt: "Aus welcher Bohne wird Schokolade hergestellt?", answer: "Kakaobohne", acceptedAnswers: ["Kakaobohne", "Kakao", "Kakaobohnen"] },
-      { points: 500, prompt: "In welcher italienischen Stadt liegt der Ursprung des Tiramisu laut g\xE4ngigster \xDCberlieferung?", answer: "Treviso", acceptedAnswers: ["Treviso"] },
-      { points: 500, prompt: "Wie nennt man den japanischen Meerrettich, der oft zu Sushi gereicht wird?", answer: "Wasabi", acceptedAnswers: ["Wasabi"] },
-      // Appended v4
-      { points: 100, prompt: "Aus welchem Land kommt das Geb\xE4ck \u201ECroissant\u201C dem Namen nach vor allem bekannt?", answer: "Frankreich", acceptedAnswers: ["Frankreich", "\xD6sterreich"] },
       { points: 100, prompt: "Welches Gem\xFCse gibt Pommes frites ihre Basis?", answer: "Kartoffel", acceptedAnswers: ["Kartoffel", "Kartoffeln"] },
+      { points: 100, prompt: "Aus welchem Getreide wird klassisches japanisches Sushi haupts\xE4chlich gerollt?", answer: "Reis", acceptedAnswers: ["Reis", "Sushireis"] },
+      { points: 100, prompt: "Welche Frucht liefert die Grundlage f\xFCr Rosinen?", answer: "Weintraube", acceptedAnswers: ["Weintraube", "Traube", "Trauben", "Weintrauben"] },
+      { points: 100, prompt: "Welches Getr\xE4nk wird aus gemahlenen ger\xF6steten Bohnen aufgebr\xFCht?", answer: "Kaffee", acceptedAnswers: ["Kaffee", "Espresso"] },
+      // 200 PTS
       { points: 200, prompt: "Aus welcher H\xFClsenfrucht wird klassischer Hummus hergestellt?", answer: "Kichererbse", acceptedAnswers: ["Kichererbse", "Kichererbsen"] },
       { points: 200, prompt: "Welcher K\xE4se geh\xF6rt traditionell auf eine echte Pizza Margherita?", answer: "Mozzarella", acceptedAnswers: ["Mozzarella"] },
-      { points: 300, prompt: "Aus welchem Land stammt die spanische Reispfanne \u201EPaella\u201C?", answer: "Spanien", acceptedAnswers: ["Spanien"] },
-      { points: 300, prompt: "Welches Getr\xE4nk wird aus gemahlenen ger\xF6steten Bohnen aufgebr\xFCht?", answer: "Kaffee", acceptedAnswers: ["Kaffee", "Espresso"] },
-      { points: 500, prompt: "Wie hei\xDFt das japanische Gericht aus d\xFCnn geschnittenem rohem Fisch ohne Reis?", answer: "Sashimi", acceptedAnswers: ["Sashimi"] },
-      { points: 500, prompt: "Welche Nuss ist die Hauptzutat von echtem Marzipan?", answer: "Mandel", acceptedAnswers: ["Mandel", "Mandeln"] }
+      { points: 200, prompt: "Aus welcher Bohne wird Schokolade hergestellt?", answer: "Kakaobohne", acceptedAnswers: ["Kakaobohne", "Kakao", "Kakaobohnen"] },
+      { points: 200, prompt: "Welche Nuss ist die Hauptzutat von echtem Marzipan?", answer: "Mandel", acceptedAnswers: ["Mandel", "Mandeln"] },
+      { points: 200, prompt: "Wie nennt man den japanischen Meerrettich, der oft zu Sushi gereicht wird?", answer: "Wasabi", acceptedAnswers: ["Wasabi"] },
+      { points: 200, prompt: "Aus welchem Land stammt die spanische Reispfanne \u201EPaella\u201C?", answer: "Spanien", acceptedAnswers: ["Spanien"] },
+      // 300 PTS
+      { points: 300, prompt: "Welches Gew\xFCrz gilt als das teuerste der Welt?", answer: "Safran", acceptedAnswers: ["Safran"] },
+      { points: 300, prompt: "Wie hei\xDFt das japanische Gericht aus d\xFCnn geschnittenem rohem Fisch ohne Reis?", answer: "Sashimi", acceptedAnswers: ["Sashimi"] },
+      { points: 300, prompt: "Wie nennt man den japanischen Geschmackssinn f\xFCr herzhaft-w\xFCrzig (f\xFCnfte Geschmacksrichtung)?", answer: "Umami", acceptedAnswers: ["Umami"] },
+      { points: 300, prompt: "Wie hei\xDFt der traditionelle wei\xDFe Salzlakenk\xE4se aus Schafs- und Ziegenmilch im griechischen Bauernsalat?", answer: "Feta", acceptedAnswers: ["Feta", "Schafsk\xE4se"] },
+      { points: 300, prompt: "Welches ber\xFChmte italienische Gericht wird klassisch mit Guanciale, Ei, Pecorino und Pfeffer zubereitet?", answer: "Carbonara", acceptedAnswers: ["Carbonara", "Spaghetti Carbonara"] },
+      { points: 300, prompt: "Aus welcher Pflanze werden echte Kapern geerntet?", answer: "Kapernstrauch", acceptedAnswers: ["Kapernstrauch", "Kaper", "Knospen"] },
+      // 500 PTS
+      { points: 500, prompt: "In welcher italienischen Stadt liegt der Ursprung des Tiramisu laut g\xE4ngigster \xDCberlieferung?", answer: "Treviso", acceptedAnswers: ["Treviso"] },
+      { points: 500, prompt: "Aus welcher franz\xF6sischen Hafenstadt stammt die ber\xFChmte Fischsuppe Bouillabaisse?", answer: "Marseille", acceptedAnswers: ["Marseille"] },
+      { points: 500, prompt: "Aus den Bl\xFCtenf\xE4den welcher Pflanze wird echter Safran gewonnen?", answer: "Krokus", acceptedAnswers: ["Krokus", "Safrankrokus"] },
+      { points: 500, prompt: "Welcher kleine Fisch ist ein traditioneller Bestandteil der klassischen englischen Worcestersauce?", answer: "Sardelle", acceptedAnswers: ["Sardelle", "Sardellen", "Anchovis"] },
+      { points: 500, prompt: "Wie hei\xDFt die mexikanische Schokoladen-Chili-Sauce zu herzhaften Gerichten?", answer: "Mole", acceptedAnswers: ["Mole", "Mole poblano"] },
+      { points: 500, prompt: "Wie nennt man den klassischen italienischen Blauschimmelk\xE4se aus der Lombardei?", answer: "Gorgonzola", acceptedAnswers: ["Gorgonzola"] }
     ]
   },
   {
     id: "cat_natur",
     name: "Natur & Tiere",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Welches ist das gr\xF6\xDFte lebende Lands\xE4ugetier der Erde?", answer: "Elefant", acceptedAnswers: ["Elefant", "Afrikanischer Elefant"] },
       { points: 100, prompt: "Wie viele Beine hat eine echte Spinne?", answer: "8", acceptedAnswers: ["8", "acht"] },
-      { points: 200, prompt: "Welches ist das schnellste Landtier der Welt?", answer: "Gepard", acceptedAnswers: ["Gepard"] },
-      { points: 200, prompt: "Wie viele Herzen besitzt ein Oktopus?", answer: "3", acceptedAnswers: ["3", "drei"] },
-      { points: 300, prompt: "Welches ist das gr\xF6\xDFte jemals lebende Tier der Erde?", answer: "Blauwal", acceptedAnswers: ["Blauwal"] },
-      { points: 300, prompt: "Welches S\xE4ugetier kann tats\xE4chlich aus eigener Kraft fliegen?", answer: "Fledermaus", acceptedAnswers: ["Fledermaus", "Flederm\xE4use", "Flughund"] },
-      { points: 500, prompt: "Wie nennt man den Vorgang, bei dem Pflanzen mithilfe von Licht Zucker produzieren?", answer: "Photosynthese", acceptedAnswers: ["Photosynthese", "Fotosynthese"] },
-      { points: 500, prompt: "Welcher Vogel kann als einziger dauerhaft r\xFCckw\xE4rts fliegen?", answer: "Kolibri", acceptedAnswers: ["Kolibri", "Kolibris"] },
-      // Appended v4
+      { points: 100, prompt: "Welches ist das schnellste Landtier der Welt?", answer: "Gepard", acceptedAnswers: ["Gepard"] },
       { points: 100, prompt: "Welches Tier gilt wegen seines langen Halses als das h\xF6chste Landtier der Welt?", answer: "Giraffe", acceptedAnswers: ["Giraffe"] },
-      { points: 100, prompt: "Wie nennt man junge Katzen?", answer: "K\xE4tzchen", acceptedAnswers: ["K\xE4tzchen", "Kaetzchen", "Kitten", "Katzenbaby", "Katzenbabys"] },
-      { points: 200, prompt: "Auf welchem Kontinent leben Pinguine in freier Wildbahn haupts\xE4chlich?", answer: "Antarktis", acceptedAnswers: ["Antarktis", "S\xFCdpol"] },
-      { points: 200, prompt: "Welches Insekt produziert Honig?", answer: "Biene", acceptedAnswers: ["Biene", "Honigbiene", "Bienen"] },
-      { points: 300, prompt: "Wie nennt man ein weibliches Pferd?", answer: "Stute", acceptedAnswers: ["Stute"] },
-      { points: 300, prompt: "Wie viele Beine hat eine Biene oder Ameise (Insekten)?", answer: "6", acceptedAnswers: ["6", "sechs"] },
-      { points: 500, prompt: "Wie nennt man die Verwandlung von einer Raupe zum Schmetterling?", answer: "Metamorphose", acceptedAnswers: ["Metamorphose", "Verpuppung"] },
-      { points: 500, prompt: "Welches Tier legt als einziges S\xE4ugetier (neben dem Ameisenigel) Eier?", answer: "Schnabeltier", acceptedAnswers: ["Schnabeltier"] }
+      { points: 100, prompt: "Welches Insekt produziert Honig?", answer: "Biene", acceptedAnswers: ["Biene", "Honigbiene", "Bienen"] },
+      { points: 100, prompt: "Wie viele Beine hat eine Ameise oder ein anderes Insekt?", answer: "6", acceptedAnswers: ["6", "sechs"] },
+      // 200 PTS
+      { points: 200, prompt: "Wie viele Herzen besitzt ein Oktopus?", answer: "3", acceptedAnswers: ["3", "drei"] },
+      { points: 200, prompt: "Welches ist das gr\xF6\xDFte jemals lebende Tier der Erde?", answer: "Blauwal", acceptedAnswers: ["Blauwal"] },
+      { points: 200, prompt: "Welches S\xE4ugetier kann tats\xE4chlich aus eigener Kraft aktiv fliegen?", answer: "Fledermaus", acceptedAnswers: ["Fledermaus", "Flederm\xE4use", "Flughund"] },
+      { points: 200, prompt: "Wie nennt man den Vorgang, bei dem Pflanzen mithilfe von Licht Zucker produzieren?", answer: "Photosynthese", acceptedAnswers: ["Photosynthese", "Fotosynthese"] },
+      { points: 200, prompt: "Welcher Vogel kann als einziger dauerhaft r\xFCckw\xE4rts fliegen?", answer: "Kolibri", acceptedAnswers: ["Kolibri", "Kolibris"] },
+      { points: 200, prompt: "Wie nennt man ein weibliches Pferd?", answer: "Stute", acceptedAnswers: ["Stute"] },
+      // 300 PTS
+      { points: 300, prompt: "Wie nennt man die Verwandlung von einer Raupe zum Schmetterling?", answer: "Metamorphose", acceptedAnswers: ["Metamorphose", "Verpuppung"] },
+      { points: 300, prompt: "Welches australische S\xE4ugetier legt neben dem Ameisenigel Eier?", answer: "Schnabeltier", acceptedAnswers: ["Schnabeltier"] },
+      { points: 300, prompt: "Wie hei\xDFt die gr\xF6\xDFte lebende Echse der Welt, die in Indonesien lebt?", answer: "Komodowaran", acceptedAnswers: ["Komodowaran", "Komodo-Waran"] },
+      { points: 300, prompt: "Wie nennt man Tiere, die sowohl an Land als auch im Wasser leben (z. B. Fr\xF6sche)?", answer: "Amphibien", acceptedAnswers: ["Amphibien", "Lurche"] },
+      { points: 300, prompt: "Welches Meeres-S\xE4ugetier nutzt ein langes, gedrehtes Horn, das eigentlich ein Zahn ist?", answer: "Narwal", acceptedAnswers: ["Narwal"] },
+      { points: 300, prompt: "Welcher Kontinent ist der einzige, auf dem Pinguine in riesigen Kolonien im ewigen Eis leben?", answer: "Antarktis", acceptedAnswers: ["Antarktis", "S\xFCdpol"] },
+      // 500 PTS
+      { points: 500, prompt: "Wie hei\xDFt der extrem widerstandsf\xE4hige mexikanische Schwanzlurch, der Gliedma\xDFen nachwachsen l\xE4sst?", answer: "Axolotl", acceptedAnswers: ["Axolotl"] },
+      { points: 500, prompt: "Wie nennt man das mikroskopisch kleine Tier, das Vakuum, Frost und extreme Strahlung \xFCberlebt?", answer: "B\xE4rtierchen", acceptedAnswers: ["B\xE4rtierchen", "Baertierchen", "Tardigrade"] },
+      { points: 500, prompt: "Wie hei\xDFt das gr\xFCne Blattpigment, das Pflanzen f\xFCr die Photosynthese ben\xF6tigen?", answer: "Chlorophyll", acceptedAnswers: ["Chlorophyll"] },
+      { points: 500, prompt: "Wie nennt man die Symbiose zwischen einem Pilz und einer Alge bzw. einem Cyanobakterium?", answer: "Flechte", acceptedAnswers: ["Flechte", "Flechten"] },
+      { points: 500, prompt: "Welcher Baum gilt als gr\xF6\xDFte bekannte lebende Pflanzenart nach Holzvolumen (in Kalifornien)?", answer: "Riesenmammutbaum", acceptedAnswers: ["Riesenmammutbaum", "Mammutbaum", "Sequoiadendron"] },
+      { points: 500, prompt: "Wie nennt man wechselwarme Tiere im Fachbegriff?", answer: "poikilotherm", acceptedAnswers: ["poikilotherm", "ektotherm"] }
     ]
   },
   {
     id: "cat_sprache",
     name: "Sprache & Literatur",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Wie hei\xDFt der Autor von \u201EFaust\u201C?", answer: "Johann Wolfgang von Goethe", acceptedAnswers: ["Johann Wolfgang von Goethe", "Goethe"] },
       { points: 100, prompt: "Wie viele Buchstaben hat das deutsche Standard-Alphabet ohne Umlaute und \xDF?", answer: "26", acceptedAnswers: ["26", "sechsundzwanzig"] },
-      { points: 200, prompt: "Wer schrieb die Kinderb\xFCcher um \u201EPippi Langstrumpf\u201C?", answer: "Astrid Lindgren", acceptedAnswers: ["Astrid Lindgren", "Lindgren"] },
-      { points: 200, prompt: "Wie nennt man ein Wort, das vorw\xE4rts und r\xFCckw\xE4rts gelesen gleich lautet (z. B. Lagerregal)?", answer: "Palindrom", acceptedAnswers: ["Palindrom"] },
-      { points: 300, prompt: "Wer schrieb die Romanreihe \u201EDer Herr der Ringe\u201C?", answer: "J. R. R. Tolkien", acceptedAnswers: ["J. R. R. Tolkien", "Tolkien", "JRR Tolkien", "John Ronald Reuel Tolkien"] },
-      { points: 300, prompt: "Welcher deutsche Dichter verfasste das Drama \u201EWilhelm Tell\u201C?", answer: "Friedrich Schiller", acceptedAnswers: ["Friedrich Schiller", "Schiller"] },
-      { points: 500, prompt: "Aus welcher Sprache stammt das deutsche Lehnwort \u201EKindergarten\u201C?", answer: "Deutsch", acceptedAnswers: ["Deutsch", "Es ist deutsch"] },
-      { points: 500, prompt: "Wie hei\xDFt der Roman von George Orwell \xFCber \xDCberwachung und \u201EBig Brother\u201C?", answer: "1984", acceptedAnswers: ["1984", "Neunzehnhundertvierundachtzig", "Nineteen Eighty-Four"] },
-      // Appended v4
       { points: 100, prompt: "Wie hei\xDFt der ber\xFChmte englische Dramatiker, der \u201ERomeo und Julia\u201C schrieb?", answer: "William Shakespeare", acceptedAnswers: ["William Shakespeare", "Shakespeare"] },
       { points: 100, prompt: "Wie viele Vokale (a, e, i, o, u) gibt es im deutschen Grundalphabet?", answer: "5", acceptedAnswers: ["5", "f\xFCnf", "fuenf"] },
-      { points: 200, prompt: "Wer schrieb die Jugendb\xFCcher rund um \u201EHarry Potter\u201C?", answer: "J. K. Rowling", acceptedAnswers: ["J. K. Rowling", "Rowling", "Joanne K. Rowling", "Joanne Rowling"] },
+      { points: 100, prompt: "Wer schrieb die Jugendb\xFCcher rund um \u201EHarry Potter\u201C?", answer: "J. K. Rowling", acceptedAnswers: ["J. K. Rowling", "Rowling", "Joanne K. Rowling", "Joanne Rowling"] },
+      { points: 100, prompt: "Wer schrieb die Kinderb\xFCcher um \u201EPippi Langstrumpf\u201C?", answer: "Astrid Lindgren", acceptedAnswers: ["Astrid Lindgren", "Lindgren"] },
+      // 200 PTS
+      { points: 200, prompt: "Wie nennt man ein Wort, das vorw\xE4rts und r\xFCckw\xE4rts gelesen gleich lautet (z. B. Lagerregal)?", answer: "Palindrom", acceptedAnswers: ["Palindrom"] },
+      { points: 200, prompt: "Wer schrieb die Romanreihe \u201EDer Herr der Ringe\u201C?", answer: "J. R. R. Tolkien", acceptedAnswers: ["J. R. R. Tolkien", "Tolkien", "JRR Tolkien", "John Ronald Reuel Tolkien"] },
+      { points: 200, prompt: "Welcher deutsche Dichter verfasste das Drama \u201EWilhelm Tell\u201C?", answer: "Friedrich Schiller", acceptedAnswers: ["Friedrich Schiller", "Schiller"] },
       { points: 200, prompt: "Wie nennt man ein Wort mit gegenteiliger Bedeutung (z. B. hei\xDF / kalt)?", answer: "Antonym", acceptedAnswers: ["Antonym", "Gegenteil", "Gegenwort"] },
-      { points: 300, prompt: "Welches Br\xFCderpaar sammelte im 19. Jahrhundert ber\xFChmte deutsche M\xE4rchen?", answer: "Br\xFCder Grimm", acceptedAnswers: ["Br\xFCder Grimm", "Brueder Grimm", "Gebr\xFCder Grimm", "Grimm"] },
+      { points: 200, prompt: "Welches Br\xFCderpaar sammelte im 19. Jahrhundert ber\xFChmte deutsche M\xE4rchen?", answer: "Br\xFCder Grimm", acceptedAnswers: ["Br\xFCder Grimm", "Brueder Grimm", "Gebr\xFCder Grimm", "Grimm"] },
+      { points: 200, prompt: "Wie hei\xDFt der Roman von George Orwell \xFCber \xDCberwachung und \u201EBig Brother\u201C?", answer: "1984", acceptedAnswers: ["1984", "Neunzehnhundertvierundachtzig", "Nineteen Eighty-Four"] },
+      // 300 PTS
       { points: 300, prompt: "Wer schrieb das weltber\xFChmte Buch \u201EDer kleine Prinz\u201C?", answer: "Antoine de Saint-Exup\xE9ry", acceptedAnswers: ["Antoine de Saint-Exup\xE9ry", "Saint-Exupery", "Saint-Exup\xE9ry"] },
-      { points: 500, prompt: "Wie nennt man die Lehre von der Herkunft und Geschichte der W\xF6rter?", answer: "Etymologie", acceptedAnswers: ["Etymologie"] },
-      { points: 500, prompt: "Wie hei\xDFt das ber\xFChmte Epos von Homer \xFCber die Irrfahrt des Odysseus?", answer: "Odyssee", acceptedAnswers: ["Odyssee", "Die Odyssee"] }
+      { points: 300, prompt: "Wie nennt man die Lehre von der Herkunft und Geschichte der W\xF6rter?", answer: "Etymologie", acceptedAnswers: ["Etymologie"] },
+      { points: 300, prompt: "Wie hei\xDFt das ber\xFChmte Epos von Homer \xFCber die Irrfahrt des Odysseus?", answer: "Odyssee", acceptedAnswers: ["Odyssee", "Die Odyssee"] },
+      { points: 300, prompt: "Wie hei\xDFt die Hauptfigur in Franz Kafkas Erz\xE4hlung \u201EDie Verwandlung\u201C?", answer: "Gregor Samsa", acceptedAnswers: ["Gregor Samsa", "Samsa"] },
+      { points: 300, prompt: "Aus welcher Sprache stammt das international verwendete Lehnwort \u201EKindergarten\u201C?", answer: "Deutsch", acceptedAnswers: ["Deutsch"] },
+      { points: 300, prompt: "Wie nennt man ein Wort, das genau die gleiche Aussprache oder Schreibweise wie ein anderes hat, aber etwas anderes bedeutet (z. B. Bank)?", answer: "Homonym", acceptedAnswers: ["Homonym"] },
+      // 500 PTS
+      { points: 500, prompt: "Wie nennt man das Stilmittel aus zwei sich widersprechenden Begriffen (z. B. \u201Ebitters\xFC\xDF\u201C oder \u201Ealter Knabe\u201C)?", answer: "Oxymoron", acceptedAnswers: ["Oxymoron"] },
+      { points: 500, prompt: "Wie nennt man eine \xFCberkreuzte Anordnung von Satzgliedern im Stilmittel (z. B. \u201EDie Kunst ist lang, und kurz ist unser Leben\u201C)?", answer: "Chiasmus", acceptedAnswers: ["Chiasmus"] },
+      { points: 500, prompt: "Welcher italienische Dichter verfasste das Versepos \u201EDie G\xF6ttliche Kom\xF6die\u201C?", answer: "Dante Alighieri", acceptedAnswers: ["Dante Alighieri", "Dante"] },
+      { points: 500, prompt: "Wie hei\xDFt der erste Roman in Thomas Manns gro\xDFem Gesellschaftswerk \xFCber eine L\xFCbecker Kaufmannsfamilie?", answer: "Buddenbrooks", acceptedAnswers: ["Buddenbrooks", "Die Buddenbrooks"] },
+      { points: 500, prompt: "Wie nennt man die japanische Kurzgedichtform aus genau drei Zeilen mit 5-7-5 Silben?", answer: "Haiku", acceptedAnswers: ["Haiku"] },
+      { points: 500, prompt: "Wie hei\xDFt der Erz\xE4hler in Herman Melvilles Roman \u201EMoby-Dick\u201C (bekannt durch den ersten Satz \u201ENennt mich ...\u201C)?", answer: "Ismael", acceptedAnswers: ["Ismael", "Ishmael"] }
     ]
   },
-  // --- 5 NEW CATEGORIES (v4) ---
   {
     id: "cat_weltraum",
     name: "Weltraum & Astronomie",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Wie hei\xDFt der Stern im Zentrum unseres Sonnensystems?", answer: "Sonne", acceptedAnswers: ["Sonne", "Die Sonne"] },
       { points: 100, prompt: "Wie hei\xDFt der nat\xFCrliche Satellit, der die Erde umkreist?", answer: "Mond", acceptedAnswers: ["Mond", "Der Mond"] },
       { points: 100, prompt: "Welcher Planet ist der gr\xF6\xDFte in unserem Sonnensystem?", answer: "Jupiter", acceptedAnswers: ["Jupiter"] },
-      { points: 100, prompt: "Wie hei\xDFt der Planet, auf dem wir leben?", answer: "Erde", acceptedAnswers: ["Erde", "Die Erde"] },
-      { points: 200, prompt: "Welcher Planet ist bekannt f\xFCr sein auff\xE4lliges Ringsystem?", answer: "Saturn", acceptedAnswers: ["Saturn"] },
+      { points: 100, prompt: "Welcher Planet ist bekannt f\xFCr sein auff\xE4lliges Ringsystem?", answer: "Saturn", acceptedAnswers: ["Saturn"] },
+      { points: 100, prompt: "Welcher Planet in unserem Sonnensystem hei\xDFt \u201Eder Rote Planet\u201C?", answer: "Mars", acceptedAnswers: ["Mars"] },
+      { points: 100, prompt: "Wie hei\xDFt unsere eigene Galaxie?", answer: "Milchstra\xDFe", acceptedAnswers: ["Milchstra\xDFe", "Milchstrasse"] },
+      // 200 PTS
       { points: 200, prompt: "Welcher Planet liegt der Sonne am n\xE4chsten?", answer: "Merkur", acceptedAnswers: ["Merkur", "Mercury"] },
-      { points: 200, prompt: "Wie hei\xDFt unsere eigene Galaxie?", answer: "Milchstra\xDFe", acceptedAnswers: ["Milchstra\xDFe", "Milchstrasse"] },
       { points: 200, prompt: "Welcher Planet wird wegen seiner dicken Atmosph\xE4re auch \u201EAbendstern\u201C genannt?", answer: "Venus", acceptedAnswers: ["Venus"] },
-      { points: 300, prompt: "Wie hei\xDFt die gro\xDFe Raumstation, die die Erde umkreist?", answer: "ISS", acceptedAnswers: ["ISS", "Internationale Raumstation", "International Space Station"] },
-      { points: 300, prompt: "Wer war der erste Mensch, der den Mond betrat?", answer: "Neil Armstrong", acceptedAnswers: ["Neil Armstrong", "Armstrong"] },
+      { points: 200, prompt: "Wie hei\xDFt die gro\xDFe Raumstation, die die Erde umkreist?", answer: "ISS", acceptedAnswers: ["ISS", "Internationale Raumstation", "International Space Station"] },
+      { points: 200, prompt: "Wer war der erste Mensch, der den Mond betrat?", answer: "Neil Armstrong", acceptedAnswers: ["Neil Armstrong", "Armstrong"] },
+      { points: 200, prompt: "Wer war 1961 der erste Mensch im Weltall?", answer: "Juri Gagarin", acceptedAnswers: ["Juri Gagarin", "Gagarin"] },
+      { points: 200, prompt: "Welcher Planet hat die weiteste Umlaufbahn unter den acht Planeten?", answer: "Neptun", acceptedAnswers: ["Neptun", "Neptune"] },
+      // 300 PTS
       { points: 300, prompt: "Wie nennt man die Grenze um ein Schwarzes Loch, ab der nicht einmal Licht entkommt?", answer: "Ereignishorizont", acceptedAnswers: ["Ereignishorizont"] },
-      { points: 300, prompt: "Welcher Planet hat die weiteste Umlaufbahn unter den acht Planeten?", answer: "Neptun", acceptedAnswers: ["Neptun", "Neptune"] },
-      { points: 500, prompt: "Wie hei\xDFt der h\xF6chste bekannte Vulkan im Sonnensystem (auf dem Mars)?", answer: "Olympus Mons", acceptedAnswers: ["Olympus Mons"] },
-      { points: 500, prompt: "Wie hei\xDFt unsere n\xE4chstgelegene gro\xDFe Nachbargalaxie?", answer: "Andromedagalaxie", acceptedAnswers: ["Andromedagalaxie", "Andromeda"] },
-      { points: 500, prompt: "Wer war 1961 der erste Mensch im Weltall?", answer: "Juri Gagarin", acceptedAnswers: ["Juri Gagarin", "Gagarin"] },
-      { points: 500, prompt: "Wie viele Minuten braucht das Licht ungef\xE4hr von der Sonne bis zur Erde?", answer: "8", acceptedAnswers: ["8", "acht", "8 minuten", "circa 8"] }
+      { points: 300, prompt: "Wie hei\xDFt der h\xF6chste bekannte Vulkan im Sonnensystem (auf dem Mars)?", answer: "Olympus Mons", acceptedAnswers: ["Olympus Mons"] },
+      { points: 300, prompt: "Wie hei\xDFt unsere n\xE4chstgelegene gro\xDFe Nachbargalaxie?", answer: "Andromedagalaxie", acceptedAnswers: ["Andromedagalaxie", "Andromeda"] },
+      { points: 300, prompt: "Wie viele Minuten braucht das Licht ungef\xE4hr von der Sonne bis zur Erde?", answer: "8", acceptedAnswers: ["8", "acht", "8 minuten", "circa 8"] },
+      { points: 300, prompt: "Wie hei\xDFt der gr\xF6\xDFte Mond des Planeten Saturn mit einer dichten Atmosph\xE4re?", answer: "Titan", acceptedAnswers: ["Titan"] },
+      { points: 300, prompt: "Welches ber\xFChmte Weltraumteleskop wurde im Dezember 2021 als Nachfolger von Hubble gestartet?", answer: "James-Webb-Teleskop", acceptedAnswers: ["James-Webb-Teleskop", "James Webb", "JWST"] },
+      // 500 PTS
+      { points: 500, prompt: "Wie hei\xDFt der uns am n\xE4chsten gelegene Stern au\xDFerhalb unseres Sonnensystems?", answer: "Proxima Centauri", acceptedAnswers: ["Proxima Centauri"] },
+      { points: 500, prompt: "Wie hei\xDFt die gigantische hypothetische Kugelschale aus Kometenkernen ganz au\xDFen um unser Sonnensystem?", answer: "Oortsche Wolke", acceptedAnswers: ["Oortsche Wolke", "Oort-Wolke"] },
+      { points: 500, prompt: "Wie hei\xDFt die eisige Region jenseits der Neptunbahn, in der auch Pluto liegt?", answer: "Kuiperg\xFCrtel", acceptedAnswers: ["Kuiperg\xFCrtel", "Kuiperguertel"] },
+      { points: 500, prompt: "Wie hei\xDFt der gr\xF6\xDFte Mond im gesamten Sonnensystem (ein Mond des Jupiter)?", answer: "Ganymed", acceptedAnswers: ["Ganymed", "Ganymede"] },
+      { points: 500, prompt: "Wie nennt man eine gewaltige Explosion am Lebensende eines massereichen Sterns?", answer: "Supernova", acceptedAnswers: ["Supernova"] },
+      { points: 500, prompt: "Wie hei\xDFt die Einheit, die dem mittleren Abstand zwischen Erde und Sonne entspricht?", answer: "Astronomische Einheit", acceptedAnswers: ["Astronomische Einheit", "AE", "AU"] }
     ]
   },
   {
     id: "cat_mythologie",
     name: "Mythologie & Legenden",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Wie hei\xDFt der griechische G\xF6ttervater, der Blitze schleudert?", answer: "Zeus", acceptedAnswers: ["Zeus"] },
       { points: 100, prompt: "Wie hei\xDFt der nordische Donnergott mit dem Hammer Mj\xF6lnir?", answer: "Thor", acceptedAnswers: ["Thor"] },
       { points: 100, prompt: "Auf welchem Berg wohnten die olympischen G\xF6tter in der griechischen Mythologie?", answer: "Olymp", acceptedAnswers: ["Olymp", "Der Olymp"] },
       { points: 100, prompt: "Welches Fabelwesen besteht aus einem Pferd mit einem Horn auf der Stirn?", answer: "Einhorn", acceptedAnswers: ["Einhorn"] },
-      { points: 200, prompt: "Wie hei\xDFt der griechische Gott des Meeres mit dem Dreizack?", answer: "Poseidon", acceptedAnswers: ["Poseidon"] },
-      { points: 200, prompt: "Wie hei\xDFt der r\xF6mische Gott der Liebe mit Pfeil und Bogen?", answer: "Amor", acceptedAnswers: ["Amor", "Cupido"] },
+      { points: 100, prompt: "Wie hei\xDFt der griechische Gott des Meeres mit dem Dreizack?", answer: "Poseidon", acceptedAnswers: ["Poseidon"] },
+      { points: 100, prompt: "Wie hei\xDFt der r\xF6mische Gott der Liebe mit Pfeil und Bogen?", answer: "Amor", acceptedAnswers: ["Amor", "Cupido"] },
+      // 200 PTS
       { points: 200, prompt: "Welches Ungeheuer in der griechischen Sage verwandelte Menschen durch ihren Blick in Stein?", answer: "Medusa", acceptedAnswers: ["Medusa"] },
       { points: 200, prompt: "Wie hei\xDFt der oberste Gott in der nordischen Mythologie (Vater von Thor)?", answer: "Odin", acceptedAnswers: ["Odin", "Wotan"] },
-      { points: 300, prompt: "Wie hei\xDFt das gefl\xFCgelte Pferd aus der griechischen Mythologie?", answer: "Pegasus", acceptedAnswers: ["Pegasus", "Pegasos"] },
+      { points: 200, prompt: "Wie hei\xDFt das gefl\xFCgelte Pferd aus der griechischen Mythologie?", answer: "Pegasus", acceptedAnswers: ["Pegasus", "Pegasos"] },
+      { points: 200, prompt: "Wie hie\xDF das legend\xE4re Schwert von K\xF6nig Artus?", answer: "Excalibur", acceptedAnswers: ["Excalibur"] },
+      { points: 200, prompt: "Welcher Vogel steigt in der Sage aus seiner eigenen Asche wieder auf?", answer: "Ph\xF6nix", acceptedAnswers: ["Ph\xF6nix", "Phoenix", "Phoinix"] },
+      { points: 200, prompt: "Wie hei\xDFt das riesige Mischwesen mit Stierkopf und Menschenk\xF6rper im Labyrinth von Kreta?", answer: "Minotaurus", acceptedAnswers: ["Minotaurus"] },
+      // 300 PTS
       { points: 300, prompt: "Wie hei\xDFt der dreik\xF6pfige Hund, der den Eingang zur Unterwelt bewacht?", answer: "Zerberus", acceptedAnswers: ["Zerberus", "Kerberos", "Cerberus"] },
-      { points: 300, prompt: "Wie hie\xDF das legend\xE4re Schwert von K\xF6nig Artus?", answer: "Excalibur", acceptedAnswers: ["Excalibur"] },
-      { points: 300, prompt: "Welcher Vogel steigt in der Sage aus seiner eigenen Asche wieder auf?", answer: "Ph\xF6nix", acceptedAnswers: ["Ph\xF6nix", "Phoenix", "Phoinix"] },
-      { points: 500, prompt: "Wie hie\xDF der F\xE4hrmann, der die Seelen \xFCber den Fluss Styx in die Unterwelt brachte?", answer: "Charon", acceptedAnswers: ["Charon"] },
-      { points: 500, prompt: "Wie hei\xDFt das riesige Mischwesen mit Stierkopf und Menschenk\xF6rper im Labyrinth von Kreta?", answer: "Minotaurus", acceptedAnswers: ["Minotaurus"] },
-      { points: 500, prompt: "Welcher Titan stahl den G\xF6ttern das Feuer, um es den Menschen zu schenken?", answer: "Prometheus", acceptedAnswers: ["Prometheus"] },
-      { points: 500, prompt: "Wie hei\xDFt der Weltenbaum in der nordischen Mythologie?", answer: "Yggdrasil", acceptedAnswers: ["Yggdrasil"] }
+      { points: 300, prompt: "Wie hie\xDF der F\xE4hrmann, der die Seelen \xFCber den Fluss Styx in die Unterwelt brachte?", answer: "Charon", acceptedAnswers: ["Charon"] },
+      { points: 300, prompt: "Welcher Titan stahl den G\xF6ttern das Feuer, um es den Menschen zu schenken?", answer: "Prometheus", acceptedAnswers: ["Prometheus"] },
+      { points: 300, prompt: "Wie hei\xDFt der Weltenbaum in der nordischen Mythologie?", answer: "Yggdrasil", acceptedAnswers: ["Yggdrasil"] },
+      { points: 300, prompt: "Wie hei\xDFt der \xE4gyptische schakalk\xF6pfige Gott der Einbalsamierung?", answer: "Anubis", acceptedAnswers: ["Anubis"] },
+      { points: 300, prompt: "Welcher griechische Held flog der Sonne zu nah, bis das Wachs seiner Fl\xFCgel schmolz?", answer: "Ikarus", acceptedAnswers: ["Ikarus"] },
+      // 500 PTS
+      { points: 500, prompt: "Wie hei\xDFen die beiden Raben des nordischen Gottes Odin?", answer: "Hugin und Munin", acceptedAnswers: ["Hugin und Munin", "Hugin & Munin"] },
+      { points: 500, prompt: "Wie hei\xDFt der gewaltige Wolf der nordischen Mythologie, der zu Ragnar\xF6k Odin verschlingt?", answer: "Fenriswolf", acceptedAnswers: ["Fenriswolf", "Fenrir"] },
+      { points: 500, prompt: "Wie hei\xDFt der Drache, der an den Wurzeln des Weltenbaums Yggdrasil nagt?", answer: "Nidh\xF6ggr", acceptedAnswers: ["Nidh\xF6ggr", "Nidhoeggr", "Nidhogg"] },
+      { points: 500, prompt: "Welche trojanische Seherin war dazu verflucht, dass niemand ihren wahren Prophezeiungen glaubte?", answer: "Kassandra", acceptedAnswers: ["Kassandra", "Cassandra"] },
+      { points: 500, prompt: "Wie hei\xDFt der K\xF6nig aus der griechischen Sage, der in der Unterwelt ewigen Hunger und Durst litt?", answer: "Tantalus", acceptedAnswers: ["Tantalus", "Tantalos"] },
+      { points: 500, prompt: "Wie hei\xDFt die Br\xFCcke aus Regenbogen, die in der nordischen Mythologie die Menschenwelt mit Asgard verbindet?", answer: "Bifr\xF6st", acceptedAnswers: ["Bifr\xF6st", "Bifroest", "Bifrost"] }
     ]
   },
   {
     id: "cat_marken",
     name: "Marken & Wirtschaft",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Welche bekannte Getr\xE4nkemarke hat eine rote Dose mit wei\xDFer Schreibschrift?", answer: "Coca-Cola", acceptedAnswers: ["Coca-Cola", "Coca Cola", "Coke"] },
       { points: 100, prompt: "Welches Obst ist das Logo des Technikkonzerns Apple?", answer: "Apfel", acceptedAnswers: ["Apfel", "Angebissener Apfel"] },
       { points: 100, prompt: "Welches schwedische M\xF6belhaus ist bekannt f\xFCr blaue und gelbe Farben und Hotdogs?", answer: "IKEA", acceptedAnswers: ["IKEA"] },
       { points: 100, prompt: "Welche Sportmarke hat den Slogan \u201EJust Do It\u201C?", answer: "Nike", acceptedAnswers: ["Nike"] },
+      { points: 100, prompt: "Welche Fast-Food-Kette hat ein goldenes \u201EM\u201C als Logo?", answer: "McDonald\u2019s", acceptedAnswers: ["McDonald\u2019s", "McDonalds", "Mc Donalds"] },
+      { points: 100, prompt: "Wie hei\xDFt die europ\xE4ische Gemeinschaftsw\xE4hrung in Deutschland und Frankreich?", answer: "Euro", acceptedAnswers: ["Euro"] },
+      // 200 PTS
       { points: 200, prompt: "Aus welchem Land stammt die Sportmarke Adidas?", answer: "Deutschland", acceptedAnswers: ["Deutschland"] },
       { points: 200, prompt: "Welcher bekannte Online-H\xE4ndler startete 1994 als Buchladen?", answer: "Amazon", acceptedAnswers: ["Amazon"] },
-      { points: 200, prompt: "Wie hei\xDFt die europ\xE4ische Gemeinschaftsw\xE4hrung in Deutschland und Frankreich?", answer: "Euro", acceptedAnswers: ["Euro"] },
-      { points: 200, prompt: "Welche Fast-Food-Kette hat ein goldenes \u201EM\u201C als Logo?", answer: "McDonald\u2019s", acceptedAnswers: ["McDonald\u2019s", "McDonalds", "Mc Donalds"] },
+      { points: 200, prompt: "Aus welchem Land stammt der Spielzeughersteller LEGO?", answer: "D\xE4nemark", acceptedAnswers: ["D\xE4nemark", "Daenemark"] },
+      { points: 200, prompt: "Welcher Konzern besitzt die Marken Instagram und WhatsApp?", answer: "Meta", acceptedAnswers: ["Meta", "Facebook", "Meta Platforms"] },
+      { points: 200, prompt: "In welchem US-Bundesstaat liegt das ber\xFChmte \u201ESilicon Valley\u201C?", answer: "Kalifornien", acceptedAnswers: ["Kalifornien", "California"] },
+      { points: 200, prompt: "Wie hei\xDFt die weltweit \xE4lteste bekannte Kryptow\xE4hrung, die 2009 startete?", answer: "Bitcoin", acceptedAnswers: ["Bitcoin", "BTC"] },
+      // 300 PTS
       { points: 300, prompt: "In welcher deutschen Stadt befindet sich die Europ\xE4ische Zentralbank (EZB)?", answer: "Frankfurt am Main", acceptedAnswers: ["Frankfurt am Main", "Frankfurt"] },
-      { points: 300, prompt: "Aus welchem Land stammt der Spielzeughersteller LEGO?", answer: "D\xE4nemark", acceptedAnswers: ["D\xE4nemark", "Daenemark"] },
       { points: 300, prompt: "Wie hei\xDFt der bekannte deutsche Aktienindex der 40 gr\xF6\xDFten B\xF6rsenunternehmen?", answer: "DAX", acceptedAnswers: ["DAX", "Deutscher Aktienindex"] },
-      { points: 300, prompt: "Welcher Konzern besitzt die Marken Instagram und WhatsApp?", answer: "Meta", acceptedAnswers: ["Meta", "Facebook", "Meta Platforms"] },
-      { points: 500, prompt: "Wof\xFCr steht \u201EBIP\u201C in der Wirtschaft?", answer: "Bruttoinlandsprodukt", acceptedAnswers: ["Bruttoinlandsprodukt"] },
-      { points: 500, prompt: "Aus welchem Land stammt die Uhrenmarke Rolex urspr\xFCnglich (heutiger Sitz: Genf)?", answer: "Schweiz", acceptedAnswers: ["Schweiz", "England", "Gro\xDFbritannien"] },
-      { points: 500, prompt: "Wie hei\xDFt die weltweit \xE4lteste bekannte Kryptow\xE4hrung, die 2009 startete?", answer: "Bitcoin", acceptedAnswers: ["Bitcoin", "BTC"] },
-      { points: 500, prompt: "In welchem US-Bundesstaat liegt das ber\xFChmte \u201ESilicon Valley\u201C?", answer: "Kalifornien", acceptedAnswers: ["Kalifornien", "California"] }
+      { points: 300, prompt: "Wof\xFCr steht \u201EBIP\u201C in der Wirtschaft?", answer: "Bruttoinlandsprodukt", acceptedAnswers: ["Bruttoinlandsprodukt"] },
+      { points: 300, prompt: "Aus welchem Land stammt der Konzern Samsung?", answer: "S\xFCdkorea", acceptedAnswers: ["S\xFCdkorea", "Suedkorea", "Korea"] },
+      { points: 300, prompt: "Wie hei\xDFt der US-Aktienindex der 500 gr\xF6\xDFten b\xF6rsennotierten US-Unternehmen?", answer: "S&P 500", acceptedAnswers: ["S&P 500", "SP 500", "S&P500"] },
+      { points: 300, prompt: "In welcher Stadt steht die ber\xFChmte New York Stock Exchange (NYSE)?", answer: "New York", acceptedAnswers: ["New York", "New York City", "Manhattan"] },
+      // 500 PTS
+      { points: 500, prompt: "Wie hie\xDF der schwedische Gr\xFCnder des M\xF6belhauses IKEA?", answer: "Ingvar Kamprad", acceptedAnswers: ["Ingvar Kamprad", "Kamprad"] },
+      { points: 500, prompt: "Aus dem Namen welches Gr\xFCnders und welcher Stadt entstand der Markenname \u201EHaribo\u201C?", answer: "Hans Riegel Bonn", acceptedAnswers: ["Hans Riegel Bonn", "Hans Riegel"] },
+      { points: 500, prompt: "In welchem Jahr wurde der japanische Konzern Nintendo urspr\xFCnglich als Spielkartenhersteller gegr\xFCndet?", answer: "1889", acceptedAnswers: ["1889"] },
+      { points: 500, prompt: "In welchem europ\xE4ischen Land sitzt der weltweit f\xFChrende Lithografiemaschinen-Hersteller ASML?", answer: "Niederlande", acceptedAnswers: ["Niederlande", "Holland"] },
+      { points: 500, prompt: "Wie nennt man einen Markt, auf dem es nur einen einzigen Anbieter gibt?", answer: "Monopol", acceptedAnswers: ["Monopol"] },
+      { points: 500, prompt: "Wie hei\xDFt die gr\xF6\xDFte B\xF6rse Deutschlands im Frankfurter Stadtzentrum?", answer: "Frankfurter Wertpapierb\xF6rse", acceptedAnswers: ["Frankfurter Wertpapierb\xF6rse", "Xetra", "Deutsche B\xF6rse", "B\xF6rse Frankfurt"] }
     ]
   },
   {
     id: "cat_autos",
     name: "Autos & Verkehr",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Wie viele R\xE4der hat ein normales Pkw-Auto im Stra\xDFenverkehr?", answer: "4", acceptedAnswers: ["4", "vier"] },
       { points: 100, prompt: "Welche deutsche Automarke tr\xE4gt einen Stern als Logo?", answer: "Mercedes-Benz", acceptedAnswers: ["Mercedes-Benz", "Mercedes", "Daimler"] },
       { points: 100, prompt: "Welche Farbe hat ein klassisches Stoppschild im Stra\xDFenverkehr?", answer: "Rot", acceptedAnswers: ["Rot"] },
       { points: 100, prompt: "Welche Automarke tr\xE4gt vier ineinander verschlungene Ringe?", answer: "Audi", acceptedAnswers: ["Audi"] },
+      { points: 100, prompt: "Aus welchem Land stammt die Sportwagenmarke Ferrari?", answer: "Italien", acceptedAnswers: ["Italien"] },
+      { points: 100, prompt: "Welche E-Automarke wird von Elon Musk geleitet?", answer: "Tesla", acceptedAnswers: ["Tesla"] },
+      // 200 PTS
       { points: 200, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201EBMW\u201C?", answer: "Bayerische Motoren Werke", acceptedAnswers: ["Bayerische Motoren Werke", "Bayrische Motoren Werke"] },
-      { points: 200, prompt: "Aus welchem Land stammt die Sportwagenmarke Ferrari?", answer: "Italien", acceptedAnswers: ["Italien"] },
-      { points: 200, prompt: "Welches Land ist ber\xFChmt f\xFCr seine Autobahnen ohne generelles Tempolimit?", answer: "Deutschland", acceptedAnswers: ["Deutschland"] },
-      { points: 200, prompt: "Welche E-Automarke wird von Elon Musk geleitet?", answer: "Tesla", acceptedAnswers: ["Tesla"] },
-      { points: 300, prompt: "Aus welchem Land stammt der Autohersteller Toyota?", answer: "Japan", acceptedAnswers: ["Japan"] },
+      { points: 200, prompt: "Aus welchem Land stammt der Autohersteller Toyota?", answer: "Japan", acceptedAnswers: ["Japan"] },
+      { points: 200, prompt: "Aus welchem Land stammt die Automarke Volvo urspr\xFCnglich?", answer: "Schweden", acceptedAnswers: ["Schweden"] },
+      { points: 200, prompt: "Wie hei\xDFt der weltbekannte Hochgeschwindigkeitszug in Japan?", answer: "Shinkansen", acceptedAnswers: ["Shinkansen"] },
+      { points: 200, prompt: "In welcher deutschen Stadt liegt der Hauptsitz von Porsche?", answer: "Stuttgart", acceptedAnswers: ["Stuttgart"] },
+      { points: 200, prompt: "Welches Land ist ber\xFChmt f\xFCr Autobahnen ohne generelles Tempolimit?", answer: "Deutschland", acceptedAnswers: ["Deutschland"] },
+      // 300 PTS
       { points: 300, prompt: "Wie hei\xDFt die ber\xFChmteste Rennstrecke in Deutschland, bekannt als \u201EGr\xFCne H\xF6lle\u201C?", answer: "N\xFCrburgring", acceptedAnswers: ["N\xFCrburgring", "Nuerburgring", "Nordschleife"] },
-      { points: 300, prompt: "In welcher deutschen Stadt liegt der Hauptsitz von Porsche?", answer: "Stuttgart", acceptedAnswers: ["Stuttgart"] },
       { points: 300, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201EABS\u201C beim Auto?", answer: "Antiblockiersystem", acceptedAnswers: ["Antiblockiersystem"] },
-      { points: 500, prompt: "Wie hei\xDFt der l\xE4ngste Eisenbahntunnel der Welt (in der Schweiz)?", answer: "Gotthard-Basistunnel", acceptedAnswers: ["Gotthard-Basistunnel", "Gotthardtunnel", "Gotthard"] },
-      { points: 500, prompt: "Aus welchem Land stammt die Luxusmarke Volvo urspr\xFCnglich?", answer: "Schweden", acceptedAnswers: ["Schweden"] },
-      { points: 500, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201EESP\u201C im Auto?", answer: "Elektronisches Stabilit\xE4tsprogramm", acceptedAnswers: ["Elektronisches Stabilit\xE4tsprogramm", "Elektronisches Stabilitaetsprogramm"] },
-      { points: 500, prompt: "Wie hei\xDFt der weltbekannte Hochgeschwindigkeitszug in Japan?", answer: "Shinkansen", acceptedAnswers: ["Shinkansen"] }
+      { points: 300, prompt: "Wof\xFCr steht die Abk\xFCrzung \u201EESP\u201C im Auto?", answer: "Elektronisches Stabilit\xE4tsprogramm", acceptedAnswers: ["Elektronisches Stabilit\xE4tsprogramm", "Elektronisches Stabilitaetsprogramm"] },
+      { points: 300, prompt: "Wie hei\xDFt der l\xE4ngste Eisenbahntunnel der Welt (in der Schweiz)?", answer: "Gotthard-Basistunnel", acceptedAnswers: ["Gotthard-Basistunnel", "Gotthardtunnel", "Gotthard"] },
+      { points: 300, prompt: "In welchem Land wird der ber\xFChmte Hochgeschwindigkeitszug TGV eingesetzt?", answer: "Frankreich", acceptedAnswers: ["Frankreich"] },
+      { points: 300, prompt: "Welche Farbe hat ein normaler Bahn\xFCbergangs-Balken in Deutschland zusammen mit Rot?", answer: "Wei\xDF", acceptedAnswers: ["Wei\xDF", "Weiss"] },
+      // 500 PTS
+      { points: 500, prompt: "Welcher deutsche Ingenieur erfand den nach ihm benannten Kreiskolbenmotor?", answer: "Felix Wankel", acceptedAnswers: ["Felix Wankel", "Wankel"] },
+      { points: 500, prompt: "Wie hie\xDF die Ehefrau von Carl Benz, die 1888 die erste \xDCberlandfahrt mit dem Auto von Mannheim nach Pforzheim unternahm?", answer: "Bertha Benz", acceptedAnswers: ["Bertha Benz"] },
+      { points: 500, prompt: "Aus welchem Land stammt die Hypersportwagen-Manufaktur Koenigsegg?", answer: "Schweden", acceptedAnswers: ["Schweden"] },
+      { points: 500, prompt: "Bei welcher italienischen Stadt befindet sich der historische Stammsitz von Ferrari (Maranello liegt in dieser Provinz)?", answer: "Modena", acceptedAnswers: ["Modena"] },
+      { points: 500, prompt: "Wie hei\xDFt das ber\xFChmte 24-Stunden-Langstreckenrennen in Frankreich an der Sarthe?", answer: "Le Mans", acceptedAnswers: ["Le Mans", "24 Stunden von Le Mans"] },
+      { points: 500, prompt: "Welcher schwedische Ingenieur entwickelte 1959 bei Volvo den modernen Dreipunkt-Sicherheitsgurt?", answer: "Nils Bohlin", acceptedAnswers: ["Nils Bohlin", "Bohlin"] }
     ]
   },
   {
     id: "cat_hauptstaedte",
     name: "Hauptst\xE4dte der Welt",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Wie hei\xDFt die Hauptstadt von Deutschland?", answer: "Berlin", acceptedAnswers: ["Berlin"] },
       { points: 100, prompt: "Wie hei\xDFt die Hauptstadt von Italien?", answer: "Rom", acceptedAnswers: ["Rom", "Rome"] },
       { points: 100, prompt: "Wie hei\xDFt die Hauptstadt von Spanien?", answer: "Madrid", acceptedAnswers: ["Madrid"] },
       { points: 100, prompt: "Wie hei\xDFt die Hauptstadt von \xD6sterreich?", answer: "Wien", acceptedAnswers: ["Wien", "Vienna"] },
+      { points: 100, prompt: "Wie hei\xDFt die Hauptstadt von Griechenland?", answer: "Athen", acceptedAnswers: ["Athen", "Athens"] },
+      { points: 100, prompt: "Wie hei\xDFt die Hauptstadt der Niederlande?", answer: "Amsterdam", acceptedAnswers: ["Amsterdam"] },
+      // 200 PTS
       { points: 200, prompt: "Wie hei\xDFt die Hauptstadt von Japan?", answer: "Tokio", acceptedAnswers: ["Tokio", "Tokyo"] },
       { points: 200, prompt: "Wie hei\xDFt die Hauptstadt von Portugal?", answer: "Lissabon", acceptedAnswers: ["Lissabon", "Lisboa"] },
       { points: 200, prompt: "Wie hei\xDFt die Hauptstadt von Schweden?", answer: "Stockholm", acceptedAnswers: ["Stockholm"] },
       { points: 200, prompt: "Wie hei\xDFt die Hauptstadt von \xC4gypten?", answer: "Kairo", acceptedAnswers: ["Kairo", "Cairo"] },
-      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt von Kanada?", answer: "Ottawa", acceptedAnswers: ["Ottawa"] },
-      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt von Brasilien?", answer: "Bras\xEDlia", acceptedAnswers: ["Bras\xEDlia", "Brasilia"] },
-      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt der Schweiz (Bundesstadt)?", answer: "Bern", acceptedAnswers: ["Bern"] },
-      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt von Norwegen?", answer: "Oslo", acceptedAnswers: ["Oslo"] },
-      { points: 500, prompt: "Wie hei\xDFt die Hauptstadt von Neuseeland?", answer: "Wellington", acceptedAnswers: ["Wellington"] },
-      { points: 500, prompt: "Wie hei\xDFt die Hauptstadt von S\xFCdkorea?", answer: "Seoul", acceptedAnswers: ["Seoul"] },
-      { points: 500, prompt: "Wie hei\xDFt die Hauptstadt von Island?", answer: "Reykjav\xEDk", acceptedAnswers: ["Reykjav\xEDk", "Reykjavik"] },
-      { points: 500, prompt: "Wie hei\xDFt die Hauptstadt der T\xFCrkei?", answer: "Ankara", acceptedAnswers: ["Ankara"] },
-      // Appended v5
-      { points: 100, prompt: "Wie hei\xDFt die Hauptstadt von Griechenland?", answer: "Athen", acceptedAnswers: ["Athen", "Athens"] },
-      { points: 100, prompt: "Wie hei\xDFt die Hauptstadt der Niederlande?", answer: "Amsterdam", acceptedAnswers: ["Amsterdam"] },
       { points: 200, prompt: "Wie hei\xDFt die Hauptstadt von Polen?", answer: "Warschau", acceptedAnswers: ["Warschau", "Warsaw"] },
       { points: 200, prompt: "Wie hei\xDFt die Hauptstadt von D\xE4nemark?", answer: "Kopenhagen", acceptedAnswers: ["Kopenhagen", "Copenhagen"] },
-      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt von Argentinien?", answer: "Buenos Aires", acceptedAnswers: ["Buenos Aires"] },
-      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt von Finnland?", answer: "Helsinki", acceptedAnswers: ["Helsinki"] },
-      { points: 500, prompt: "Wie hei\xDFt die Hauptstadt von Thailand?", answer: "Bangkok", acceptedAnswers: ["Bangkok", "Krung Thep"] },
-      { points: 500, prompt: "Wie hei\xDFt die Hauptstadt von Marokko?", answer: "Rabat", acceptedAnswers: ["Rabat"] }
-    ]
-  },
-  // --- New v5 Categories ---
-  {
-    id: "cat_personen",
-    name: "Wer ist diese Person?",
-    questions: [
-      // 100 PTS – Weltstars (sofort erkennbar)
-      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Cristiano_Ronaldo_2018.jpg/500px-Cristiano_Ronaldo_2018.jpg", answer: "Cristiano Ronaldo", acceptedAnswers: ["Cristiano Ronaldo", "Ronaldo", "CR7"] },
-      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/Lionel-Messi-Argentina-2022-FIFA-World-Cup.jpg/500px-Lionel-Messi-Argentina-2022-FIFA-World-Cup.jpg", answer: "Lionel Messi", acceptedAnswers: ["Lionel Messi", "Messi"] },
-      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Taylor_Swift_The_Eras_Tour_(53109376836).jpg/500px-Taylor_Swift_The_Eras_Tour_(53109376836).jpg", answer: "Taylor Swift", acceptedAnswers: ["Taylor Swift", "Swift"] },
-      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Albert_Einstein_1921_by_F_Schmutzer.jpg/500px-Albert_Einstein_1921_by_F_Schmutzer.jpg", answer: "Albert Einstein", acceptedAnswers: ["Albert Einstein", "Einstein"] },
-      { points: 100, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/46/Leonardo_Dicaprio_Cannes_2019.jpg/500px-Leonardo_Dicaprio_Cannes_2019.jpg", answer: "Leonardo DiCaprio", acceptedAnswers: ["Leonardo DiCaprio", "DiCaprio"] },
-      // 200 PTS – Sehr bekannt
-      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Angela_Merkel_2019_(cropped).jpg/500px-Angela_Merkel_2019_(cropped).jpg", answer: "Angela Merkel", acceptedAnswers: ["Angela Merkel", "Merkel"] },
-      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Keanu_Reeves_2019_(cropped).jpg/500px-Keanu_Reeves_2019_(cropped).jpg", answer: "Keanu Reeves", acceptedAnswers: ["Keanu Reeves", "Reeves"] },
-      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Thomas_M%C3%BCller_2022_(cropped).jpg/500px-Thomas_M%C3%BCller_2022_(cropped).jpg", answer: "Thomas M\xFCller", acceptedAnswers: ["Thomas M\xFCller", "Thomas Mueller", "M\xFCller", "Mueller"] },
-      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/Brad_Pitt_2019_by_Glenn_Francis_(cropped).jpg/500px-Brad_Pitt_2019_by_Glenn_Francis_(cropped).jpg", answer: "Brad Pitt", acceptedAnswers: ["Brad Pitt", "Pitt"] },
-      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Eminem_-_Concert_for_Valor_in_Washington%2C_D.C._Nov._11%2C_2014_%282%29_%28cropped%29.jpg/500px-Eminem_-_Concert_for_Valor_in_Washington%2C_D.C._Nov._11%2C_2014_%282%29_%28cropped%29.jpg", answer: "Eminem", acceptedAnswers: ["Eminem", "Marshall Mathers", "Slim Shady"] },
-      { points: 200, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/Beyonce_1+1_live_2013.jpg/500px-Beyonce_1+1_live_2013.jpg", answer: "Beyonc\xE9", acceptedAnswers: ["Beyonc\xE9", "Beyonce", "Beyonc\xE9 Knowles"] },
-      // 300 PTS – Anspruchsvoller
-      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Kylian_Mbapp%C3%A9_2018.jpg/500px-Kylian_Mbapp%C3%A9_2018.jpg", answer: "Kylian Mbapp\xE9", acceptedAnswers: ["Kylian Mbapp\xE9", "Kylian Mbappe", "Mbapp\xE9", "Mbappe"] },
-      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2e/Emma_Watson_2017_(cropped).jpg/500px-Emma_Watson_2017_(cropped).jpg", answer: "Emma Watson", acceptedAnswers: ["Emma Watson", "Watson"] },
-      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Marie_Curie_c._1920s.jpg/500px-Marie_Curie_c._1920s.jpg", answer: "Marie Curie", acceptedAnswers: ["Marie Curie", "Curie"] },
-      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Jurgen_Klopp_LFC_Parade_2019.jpg/500px-Jurgen_Klopp_LFC_Parade_2019.jpg", answer: "J\xFCrgen Klopp", acceptedAnswers: ["J\xFCrgen Klopp", "Juergen Klopp", "Klopp"] },
-      { points: 300, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c1/Ed_Sheeran-6886_%28cropped%29.jpg/500px-Ed_Sheeran-6886_%28cropped%29.jpg", answer: "Ed Sheeran", acceptedAnswers: ["Ed Sheeran", "Sheeran"] },
-      // 500 PTS – Kenner & Experten
-      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Tesla_circa_1890.jpeg/500px-Tesla_circa_1890.jpeg", answer: "Nikola Tesla", acceptedAnswers: ["Nikola Tesla", "Tesla"] },
-      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/Cillian_Murphy-2014.jpg/500px-Cillian_Murphy-2014.jpg", answer: "Cillian Murphy", acceptedAnswers: ["Cillian Murphy", "Murphy"] },
-      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/87/Ada_Lovelace.jpg/500px-Ada_Lovelace.jpg", answer: "Ada Lovelace", acceptedAnswers: ["Ada Lovelace", "Lovelace"] },
-      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/Billie_Eilish_2019_by_Glenn_Francis.jpg/500px-Billie_Eilish_2019_by_Glenn_Francis.jpg", answer: "Billie Eilish", acceptedAnswers: ["Billie Eilish", "Eilish"] },
-      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8b/Manuel_Peter_Neuer_2018.jpg/500px-Manuel_Peter_Neuer_2018.jpg", answer: "Manuel Neuer", acceptedAnswers: ["Manuel Neuer", "Neuer"] },
-      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Rihanna_Met_Gala_2014.jpg/500px-Rihanna_Met_Gala_2014.jpg", answer: "Rihanna", acceptedAnswers: ["Rihanna"] },
-      { points: 500, prompt: "Wer ist diese Person?", imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/Robert_Downey_Jr._2014_Comic-Con.jpg/500px-Robert_Downey_Jr._2014_Comic-Con.jpg", answer: "Robert Downey Jr.", acceptedAnswers: ["Robert Downey Jr.", "Robert Downey Jr", "Robert Downey", "RDJ"] }
+      // 300 PTS
+      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt von Kanada?", answer: "Ottawa", acceptedAnswers: ["Ottawa"] },
+      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt von Brasilien?", answer: "Bras\xEDlia", acceptedAnswers: ["Bras\xEDlia", "Brasilia"] },
+      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt von S\xFCdkorea?", answer: "Seoul", acceptedAnswers: ["Seoul"] },
+      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt von Thailand?", answer: "Bangkok", acceptedAnswers: ["Bangkok", "Krung Thep"] },
+      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt der T\xFCrkei?", answer: "Ankara", acceptedAnswers: ["Ankara"] },
+      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt von Island?", answer: "Reykjav\xEDk", acceptedAnswers: ["Reykjav\xEDk", "Reykjavik"] },
+      // 500 PTS – Echte Hauptstadt-Experten
+      { points: 500, prompt: "Wie hei\xDFt die Hauptstadt der Mongolei?", answer: "Ulaanbaatar", acceptedAnswers: ["Ulaanbaatar", "Ulan-Bator", "Ulan Bator"] },
+      { points: 500, prompt: "Wie hei\xDFt die offizielle Hauptstadt von Myanmar (seit 2005)?", answer: "Naypyidaw", acceptedAnswers: ["Naypyidaw", "Nay Pyi Taw"] },
+      { points: 500, prompt: "Wie hei\xDFt die offizielle Hauptstadt von Tansania (nicht Daressalam)?", answer: "Dodoma", acceptedAnswers: ["Dodoma"] },
+      { points: 500, prompt: "Wie hei\xDFt die Hauptstadt von Burkina Faso?", answer: "Ouagadougou", acceptedAnswers: ["Ouagadougou"] },
+      { points: 500, prompt: "Wie hei\xDFt die Hauptstadt von Bhutan?", answer: "Thimphu", acceptedAnswers: ["Thimphu"] },
+      { points: 500, prompt: "Wie hei\xDFt die offizielle Hauptstadt der Elfenbeink\xFCste (nicht Abidjan)?", answer: "Yamoussoukro", acceptedAnswers: ["Yamoussoukro"] }
     ]
   },
   {
     id: "cat_mc_mix",
     name: "Multiple Choice Mix",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Welcher Planet wird auch der \u201ERote Planet\u201C genannt?", options: ["Mars", "Venus", "Jupiter", "Merkur"], answer: "Mars", acceptedAnswers: ["Mars"] },
       { points: 100, prompt: "Wie viele Tage hat ein normales Schaltjahr?", options: ["366", "365", "364", "367"], answer: "366", acceptedAnswers: ["366"] },
       { points: 100, prompt: "Aus welchem Land kommt die Speise Sushi urspr\xFCnglich?", options: ["Japan", "China", "Thailand", "S\xFCdkorea"], answer: "Japan", acceptedAnswers: ["Japan"] },
       { points: 100, prompt: "Welche Farbe entsteht, wenn man Blau und Gelb mischt?", options: ["Gr\xFCn", "Violett", "Orange", "Braun"], answer: "Gr\xFCn", acceptedAnswers: ["Gr\xFCn", "Gruen"] },
-      { points: 200, prompt: "Wie viele Spieler einer Fu\xDFballmannschaft stehen regul\xE4r gleichzeitig auf dem Feld?", options: ["11", "9", "10", "12"], answer: "11", acceptedAnswers: ["11"] },
-      { points: 200, prompt: "Welches Instrument hat 88 Tasten?", options: ["Klavier", "Akkordeon", "Cembalo", "Synthesizer (Standard)"], answer: "Klavier", acceptedAnswers: ["Klavier"] },
+      { points: 100, prompt: "Wie viele Spieler einer Fu\xDFballmannschaft stehen regul\xE4r gleichzeitig auf dem Feld?", options: ["11", "9", "10", "12"], answer: "11", acceptedAnswers: ["11"] },
+      { points: 100, prompt: "In welcher Stadt steht das ber\xFChmte Kolosseum?", options: ["Rom", "Athen", "Neapel", "Verona"], answer: "Rom", acceptedAnswers: ["Rom"] },
+      // 200 PTS
+      { points: 200, prompt: "Welches Instrument hat 88 Tasten?", options: ["Klavier", "Akkordeon", "Cembalo", "Orgel"], answer: "Klavier", acceptedAnswers: ["Klavier"] },
       { points: 200, prompt: "Wie hei\xDFt das gr\xF6\xDFte S\xE4ugetier der Erde?", options: ["Blauwal", "Afrikanischer Elefant", "Orca", "Pottwal"], answer: "Blauwal", acceptedAnswers: ["Blauwal"] },
-      { points: 200, prompt: "In welcher Stadt steht das ber\xFChmte Kolosseum?", options: ["Rom", "Athen", "Neapel", "Verona"], answer: "Rom", acceptedAnswers: ["Rom"] },
+      { points: 200, prompt: "Wie viele Bundesl\xE4nder hat Deutschland?", options: ["16", "14", "15", "17"], answer: "16", acceptedAnswers: ["16"] },
+      { points: 200, prompt: "Welche Sprache wird in Brasilien haupts\xE4chlich gesprochen?", options: ["Portugiesisch", "Spanisch", "Franz\xF6sisch", "Italienisch"], answer: "Portugiesisch", acceptedAnswers: ["Portugiesisch"] },
+      { points: 200, prompt: "Welcher Maler schnitt sich der Legende nach einen Teil seines Ohrs ab?", options: ["Vincent van Gogh", "Pablo Picasso", "Claude Monet", "Salvador Dal\xED"], answer: "Vincent van Gogh", acceptedAnswers: ["Vincent van Gogh", "Van Gogh"] },
+      { points: 200, prompt: "Wie hei\xDFt der kleinste Staat der Welt nach Fl\xE4che?", options: ["Vatikanstadt", "Monaco", "Nauru", "San Marino"], answer: "Vatikanstadt", acceptedAnswers: ["Vatikanstadt", "Vatikan"] },
+      // 300 PTS
       { points: 300, prompt: "Welches chemische Element hat das Symbol \u201EAu\u201C?", options: ["Gold", "Silber", "Aluminium", "Argon"], answer: "Gold", acceptedAnswers: ["Gold"] },
-      { points: 300, prompt: "Welcher Maler schnitt sich der Legende nach einen Teil seines Ohrs ab?", options: ["Vincent van Gogh", "Pablo Picasso", "Claude Monet", "Salvador Dal\xED"], answer: "Vincent van Gogh", acceptedAnswers: ["Vincent van Gogh", "Van Gogh"] },
-      { points: 300, prompt: "Wie viele Bundesl\xE4nder hat Deutschland?", options: ["16", "14", "15", "17"], answer: "16", acceptedAnswers: ["16"] },
-      { points: 300, prompt: "Welche Sprache wird in Brasilien haupts\xE4chlich gesprochen?", options: ["Portugiesisch", "Spanisch", "Franz\xF6sisch", "Italienisch"], answer: "Portugiesisch", acceptedAnswers: ["Portugiesisch"] },
-      { points: 500, prompt: "Welches Land erfand den Papiergeldschein als erstes?", options: ["China", "\xC4gypten", "Griechenland", "Italien"], answer: "China", acceptedAnswers: ["China"] },
-      { points: 500, prompt: "Wie hei\xDFt der kleinste Staat der Welt nach Fl\xE4che?", options: ["Vatikanstadt", "Monaco", "Nauru", "San Marino"], answer: "Vatikanstadt", acceptedAnswers: ["Vatikanstadt", "Vatikan"] },
-      { points: 500, prompt: "Welcher Ozean ist der fl\xE4chenm\xE4\xDFig kleinste der Erde?", options: ["Arktischer Ozean", "Indischer Ozean", "Atlantik", "S\xFCdlicher Ozean"], answer: "Arktischer Ozean", acceptedAnswers: ["Arktischer Ozean"] },
-      { points: 500, prompt: "Wer schrieb den Roman \u201E1984\u201C?", options: ["George Orwell", "Aldous Huxley", "Ray Bradbury", "J. R. R. Tolkien"], answer: "George Orwell", acceptedAnswers: ["George Orwell", "Orwell"] }
+      { points: 300, prompt: "Welches Land erfand den Papiergeldschein als erstes?", options: ["China", "\xC4gypten", "Griechenland", "Italien"], answer: "China", acceptedAnswers: ["China"] },
+      { points: 300, prompt: "Welcher Ozean ist der fl\xE4chenm\xE4\xDFig kleinste der Erde?", options: ["Arktischer Ozean", "Indischer Ozean", "Atlantik", "S\xFCdlicher Ozean"], answer: "Arktischer Ozean", acceptedAnswers: ["Arktischer Ozean"] },
+      { points: 300, prompt: "Wer schrieb den Roman \u201E1984\u201C?", options: ["George Orwell", "Aldous Huxley", "Ray Bradbury", "J. R. R. Tolkien"], answer: "George Orwell", acceptedAnswers: ["George Orwell", "Orwell"] },
+      { points: 300, prompt: "Welches Land besitzt die meisten Zeitzonen (inklusive \xDCberseegebiete)?", options: ["Frankreich", "Russland", "USA", "China"], answer: "Frankreich", acceptedAnswers: ["Frankreich"] },
+      { points: 300, prompt: "Wie hei\xDFt die Hauptstadt von Neuseeland?", options: ["Wellington", "Auckland", "Christchurch", "Canberra"], answer: "Wellington", acceptedAnswers: ["Wellington"] },
+      // 500 PTS – Anspruchsvolle MC-Fragen
+      { points: 500, prompt: "Welches ist das \xE4lteste noch durchgehend genutzte Parlament der Welt (Althing)?", options: ["Island", "Gro\xDFbritannien", "San Marino", "Griechenland"], answer: "Island", acceptedAnswers: ["Island"] },
+      { points: 500, prompt: "Welcher Staat liegt auf den Kontinenten Europa und Asien \u2013 mit einer Hauptstadt in Asien?", options: ["T\xFCrkei", "\xC4gypten", "Kasachstan", "Russland"], answer: "T\xFCrkei", acceptedAnswers: ["T\xFCrkei"] },
+      { points: 500, prompt: "In welchem Land befindet sich die antike Inkastadt Machu Picchu?", options: ["Peru", "Bolivien", "Ecuador", "Chile"], answer: "Peru", acceptedAnswers: ["Peru"] },
+      { points: 500, prompt: "Welche Sprache hat weltweit die zweitmeisten Muttersprachler nach Mandarin-Chinesisch?", options: ["Spanisch", "Englisch", "Hindi", "Arabisch"], answer: "Spanisch", acceptedAnswers: ["Spanisch"] },
+      { points: 500, prompt: "Welcher Komponist schrieb die ber\xFChmte \u201EMondscheinsonate\u201C?", options: ["Ludwig van Beethoven", "Wolfgang Amadeus Mozart", "Fr\xE9d\xE9ric Chopin", "Franz Liszt"], answer: "Ludwig van Beethoven", acceptedAnswers: ["Ludwig van Beethoven", "Beethoven"] },
+      { points: 500, prompt: "Welches afrikanische Land wurde nie dauerhaft von einer europ\xE4ischen Macht kolonialisiert?", options: ["\xC4thiopien", "Kenia", "Ghana", "Senegal"], answer: "\xC4thiopien", acceptedAnswers: ["\xC4thiopien"] }
     ]
   },
   {
     id: "cat_mc_wissen",
     name: "Multiple Choice: Wissen",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Wie lautet die chemische Formel von Wasser?", options: ["H2O", "CO2", "O2", "NaCl"], answer: "H2O", acceptedAnswers: ["H2O"] },
       { points: 100, prompt: "Welches Organ pumpt Blut durch den menschlichen K\xF6rper?", options: ["Herz", "Lunge", "Leber", "Niere"], answer: "Herz", acceptedAnswers: ["Herz"] },
       { points: 100, prompt: "In welcher Einheit wird elektrische Spannung gemessen?", options: ["Volt", "Watt", "Ampere", "Ohm"], answer: "Volt", acceptedAnswers: ["Volt"] },
       { points: 100, prompt: "Wie viele Kontinente unterscheidet man im deutschsprachigen Raum meistens?", options: ["7", "5", "6", "8"], answer: "7", acceptedAnswers: ["7"] },
+      { points: 100, prompt: "Wie hei\xDFt das gr\xF6\xDFte Organ des Menschen?", options: ["Haut", "Leber", "Darm", "Gehirn"], answer: "Haut", acceptedAnswers: ["Haut"] },
+      { points: 100, prompt: "Welcher Planet hat das ausgepr\xE4gteste Ringsystem?", options: ["Saturn", "Jupiter", "Uranus", "Neptun"], answer: "Saturn", acceptedAnswers: ["Saturn"] },
+      // 200 PTS
       { points: 200, prompt: "Welches Gas macht den gr\xF6\xDFten Teil der Erdatmosph\xE4re aus?", options: ["Stickstoff", "Sauerstoff", "Kohlendioxid", "Argon"], answer: "Stickstoff", acceptedAnswers: ["Stickstoff"] },
       { points: 200, prompt: "Wer formulierte die Relativit\xE4tstheorie?", options: ["Albert Einstein", "Isaac Newton", "Galileo Galilei", "Stephen Hawking"], answer: "Albert Einstein", acceptedAnswers: ["Albert Einstein"] },
-      { points: 200, prompt: "Wie hei\xDFt das gr\xF6\xDFte Organ des Menschen?", options: ["Haut", "Leber", "Darm", "Gehirn"], answer: "Haut", acceptedAnswers: ["Haut"] },
       { points: 200, prompt: "In welchem Jahr fiel die Berliner Mauer?", options: ["1989", "1987", "1990", "1991"], answer: "1989", acceptedAnswers: ["1989"] },
+      { points: 200, prompt: "Welches Element hat die Ordnungszahl 1 im Periodensystem?", options: ["Wasserstoff", "Helium", "Sauerstoff", "Kohlenstoff"], answer: "Wasserstoff", acceptedAnswers: ["Wasserstoff"] },
+      { points: 200, prompt: "Welches Vitamin bildet die Haut mithilfe von Sonnenlicht?", options: ["Vitamin D", "Vitamin C", "Vitamin B12", "Vitamin A"], answer: "Vitamin D", acceptedAnswers: ["Vitamin D"] },
+      { points: 200, prompt: "Welches Metall ist bei Raumtemperatur fl\xFCssig?", options: ["Quecksilber", "Blei", "Zinn", "Gallium"], answer: "Quecksilber", acceptedAnswers: ["Quecksilber"] },
+      // 300 PTS
       { points: 300, prompt: "Welcher Knochen ist der l\xE4ngste im menschlichen K\xF6rper?", options: ["Oberschenkelknochen", "Oberarmknochen", "Schienbein", "Wirbels\xE4ule"], answer: "Oberschenkelknochen", acceptedAnswers: ["Oberschenkelknochen", "Femur"] },
       { points: 300, prompt: "Wie schnell ist das Licht im Vakuum ungef\xE4hr?", options: ["300.000 km/s", "150.000 km/s", "30.000 km/s", "1.000.000 km/s"], answer: "300.000 km/s", acceptedAnswers: ["300.000 km/s"] },
-      { points: 300, prompt: "Welches Element hat die Ordnungszahl 1 im Periodensystem?", options: ["Wasserstoff", "Helium", "Sauerstoff", "Kohlenstoff"], answer: "Wasserstoff", acceptedAnswers: ["Wasserstoff"] },
-      { points: 300, prompt: "Welcher Planet hat das ausgepr\xE4gteste Ringsystem?", options: ["Saturn", "Jupiter", "Uranus", "Neptun"], answer: "Saturn", acceptedAnswers: ["Saturn"] },
-      { points: 500, prompt: "Welches Vitamin bildet die Haut mithilfe von Sonnenlicht?", options: ["Vitamin D", "Vitamin C", "Vitamin B12", "Vitamin A"], answer: "Vitamin D", acceptedAnswers: ["Vitamin D"] },
-      { points: 500, prompt: "Wer entdeckte 1928 zuf\xE4llig das Penicillin?", options: ["Alexander Fleming", "Louis Pasteur", "Robert Koch", "Marie Curie"], answer: "Alexander Fleming", acceptedAnswers: ["Alexander Fleming"] },
-      { points: 500, prompt: "In welcher Stadt fand die erste moderne Olympiade 1896 statt?", options: ["Athen", "Paris", "London", "Rom"], answer: "Athen", acceptedAnswers: ["Athen"] },
-      { points: 500, prompt: "Welches Metall ist bei Raumtemperatur fl\xFCssig?", options: ["Quecksilber", "Blei", "Zinn", "Gallium"], answer: "Quecksilber", acceptedAnswers: ["Quecksilber"] }
+      { points: 300, prompt: "Wer entdeckte 1928 zuf\xE4llig das Penicillin?", options: ["Alexander Fleming", "Louis Pasteur", "Robert Koch", "Marie Curie"], answer: "Alexander Fleming", acceptedAnswers: ["Alexander Fleming"] },
+      { points: 300, prompt: "In welcher Stadt fand die erste moderne Olympiade 1896 statt?", options: ["Athen", "Paris", "London", "Rom"], answer: "Athen", acceptedAnswers: ["Athen"] },
+      { points: 300, prompt: "Wie nennt man die Einheit f\xFCr elektrische Stromst\xE4rke?", options: ["Ampere", "Watt", "Ohm", "Joule"], answer: "Ampere", acceptedAnswers: ["Ampere"] },
+      { points: 300, prompt: "Welcher Blutbestandteil ist haupts\xE4chlich f\xFCr den Sauerstofftransport zust\xE4ndig?", options: ["Erythrozyten", "Leukozyten", "Thrombozyten", "Plasma"], answer: "Erythrozyten", acceptedAnswers: ["Erythrozyten"] },
+      // 500 PTS – Anspruchsvolles Fachwissen
+      { points: 500, prompt: "Welches chemische Symbol steht im Periodensystem f\xFCr das Element Wolfram?", options: ["W", "Wo", "Wf", "Wr"], answer: "W", acceptedAnswers: ["W"] },
+      { points: 500, prompt: "Wie hei\xDFt die offizielle Hauptstadt von Myanmar?", options: ["Naypyidaw", "Rangun", "Mandalay", "Vientiane"], answer: "Naypyidaw", acceptedAnswers: ["Naypyidaw"] },
+      { points: 500, prompt: "Wer entdeckte 1895 die nach ihm benannten X-Strahlen (R\xF6ntgenstrahlung)?", options: ["Wilhelm Conrad R\xF6ntgen", "Max Planck", "Robert Koch", "Heinrich Hertz"], answer: "Wilhelm Conrad R\xF6ntgen", acceptedAnswers: ["Wilhelm Conrad R\xF6ntgen", "R\xF6ntgen"] },
+      { points: 500, prompt: "Welche SI-Einheit misst die elektrische Kapazit\xE4t?", options: ["Farad", "Henry", "Tesla", "Weber"], answer: "Farad", acceptedAnswers: ["Farad"] },
+      { points: 500, prompt: "Welcher Planet unseres Sonnensystems rotiert r\xFCckl\xE4ufig (entgegen dem Drehsinn der meisten anderen)?", options: ["Venus", "Mars", "Merkur", "Neptun"], answer: "Venus", acceptedAnswers: ["Venus"] },
+      { points: 500, prompt: "In welchem Jahr wurde in England die Magna Carta unterzeichnet?", options: ["1215", "1066", "1348", "1415"], answer: "1215", acceptedAnswers: ["1215"] }
     ]
   },
   {
     id: "cat_koerper",
     name: "K\xF6rper & Gesundheit",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Wie viele Sinne werden klassischerweise beim Menschen gez\xE4hlt?", answer: "5", acceptedAnswers: ["5", "f\xFCnf", "fuenf"] },
       { points: 100, prompt: "Welches Organ filtert Schadstoffe wie Alkohol aus dem Blut?", answer: "Leber", acceptedAnswers: ["Leber", "Die Leber"] },
       { points: 100, prompt: "Wie viele Milchz\xE4hne hat ein Kleinkind in der Regel insgesamt?", answer: "20", acceptedAnswers: ["20", "zwanzig"] },
+      { points: 100, prompt: "Wie viele Kammern hat das menschliche Herz?", answer: "4", acceptedAnswers: ["4", "vier"] },
+      { points: 100, prompt: "Welcher N\xE4hrstoff liefert pro Gramm am meisten Energie?", answer: "Fett", acceptedAnswers: ["Fett", "Fette"] },
       { points: 100, prompt: "Welche Farbe haben rote Blutk\xF6rperchen wegen des H\xE4moglobins?", answer: "Rot", acceptedAnswers: ["Rot"] },
-      { points: 200, prompt: "Wie viele Kammern hat das menschliche Herz?", answer: "4", acceptedAnswers: ["4", "vier"] },
-      { points: 200, prompt: "Welcher N\xE4hrstoff liefert pro Gramm am meisten Energie?", answer: "Fett", acceptedAnswers: ["Fett", "Fette"] },
-      { points: 200, prompt: "Welche Blutgruppe gilt als Universalspender f\xFCr Erythrozyten?", answer: "0 negativ", acceptedAnswers: ["0 negativ", "O negativ", "0-", "O-", "Null negativ"] },
-      { points: 200, prompt: "Wie nennt man die wei\xDFen Blutk\xF6rperchen?", answer: "Leukozyten", acceptedAnswers: ["Leukozyten"] },
-      { points: 300, prompt: "Wie viele Knochen besitzt ein erwachsener Mensch ungef\xE4hr?", answer: "206", acceptedAnswers: ["206"] },
-      { points: 300, prompt: "In welchem Organ wird Insulin produziert?", answer: "Bauchspeicheldr\xFCse", acceptedAnswers: ["Bauchspeicheldr\xFCse", "Bauchspeicheldruese", "Pankreas"] },
+      // 200 PTS
+      { points: 200, prompt: "Wie viele Knochen besitzt ein erwachsener Mensch ungef\xE4hr?", answer: "206", acceptedAnswers: ["206"] },
+      { points: 200, prompt: "In welchem Organ wird Insulin produziert?", answer: "Bauchspeicheldr\xFCse", acceptedAnswers: ["Bauchspeicheldr\xFCse", "Bauchspeicheldruese", "Pankreas"] },
+      { points: 200, prompt: "Welcher Muskel liegt unterhalb der Lunge und ist wichtig f\xFCr die Atmung?", answer: "Zwerchfell", acceptedAnswers: ["Zwerchfell", "Diaphragma"] },
+      { points: 200, prompt: "Wie nennt man die Kraftwerke der menschlichen Zellen?", answer: "Mitochondrien", acceptedAnswers: ["Mitochondrien", "Mitochondrium"] },
+      { points: 200, prompt: "Welche Sehne ist die kr\xE4ftigste im menschlichen K\xF6rper?", answer: "Achillessehne", acceptedAnswers: ["Achillessehne"] },
+      { points: 200, prompt: "Wie hei\xDFt das Pigment, das Haut und Haaren ihre Farbe gibt?", answer: "Melanin", acceptedAnswers: ["Melanin"] },
+      // 300 PTS
+      { points: 300, prompt: "Welche Blutgruppe gilt als Universalspender f\xFCr rote Blutk\xF6rperchen?", answer: "0 negativ", acceptedAnswers: ["0 negativ", "O negativ", "0-", "O-", "Null negativ"] },
+      { points: 300, prompt: "Wie nennt man die wei\xDFen Blutk\xF6rperchen im Fachbegriff?", answer: "Leukozyten", acceptedAnswers: ["Leukozyten"] },
       { points: 300, prompt: "Wie hei\xDFt das kleinste Kn\xF6chelchen im menschlichen K\xF6rper?", answer: "Steigb\xFCgel", acceptedAnswers: ["Steigb\xFCgel", "Steigbuegel", "Stapes"] },
-      { points: 300, prompt: "Welcher Muskel liegt unterhalb der Lunge und ist wichtig f\xFCr die Atmung?", answer: "Zwerchfell", acceptedAnswers: ["Zwerchfell", "Diaphragma"] },
-      { points: 500, prompt: "Wie hei\xDFt das Pigment, das Haut und Haaren ihre Farbe gibt?", answer: "Melanin", acceptedAnswers: ["Melanin"] },
-      { points: 500, prompt: "Wie hei\xDFt der l\xE4ngste Nerv im menschlichen K\xF6rper?", answer: "Ischiasnerv", acceptedAnswers: ["Ischiasnerv", "Ischias", "Nervus ischiadicus"] },
-      { points: 500, prompt: "Wie nennt man die Kraftwerke der menschlichen Zellen?", answer: "Mitochondrien", acceptedAnswers: ["Mitochondrien", "Mitochondrium"] },
-      { points: 500, prompt: "Welche Sehne ist die kr\xE4ftigste im menschlichen K\xF6rper?", answer: "Achillessehne", acceptedAnswers: ["Achillessehne"] }
+      { points: 300, prompt: "Wie hei\xDFt der l\xE4ngste Nerv im menschlichen K\xF6rper?", answer: "Ischiasnerv", acceptedAnswers: ["Ischiasnerv", "Ischias", "Nervus ischiadicus"] },
+      { points: 300, prompt: "Wie nennt man die Blutpl\xE4ttchen, die f\xFCr die Blutgerinnung wichtig sind?", answer: "Thrombozyten", acceptedAnswers: ["Thrombozyten"] },
+      { points: 300, prompt: "Wie hei\xDFt das \xE4u\xDFerste harte Gewebe, das unsere Zahnkronen bedeckt?", answer: "Zahnschmelz", acceptedAnswers: ["Zahnschmelz"] },
+      // 500 PTS – Medizinisches Expertenwissen
+      { points: 500, prompt: "Wie hei\xDFt der nat\xFCrliche elektrische Taktgeber des Herzens im rechten Vorhof?", answer: "Sinusknoten", acceptedAnswers: ["Sinusknoten"] },
+      { points: 500, prompt: "Welches Hormon (abgek\xFCrzt EPO) regt vor allem in den Nieren die Bildung roter Blutk\xF6rperchen an?", answer: "Erythropoetin", acceptedAnswers: ["Erythropoetin", "EPO"] },
+      { points: 500, prompt: "Wie nennt man die gro\xDFe Nervenfaserbr\xFCcke, die die linke und rechte Gro\xDFhirnh\xE4lfte verbindet?", answer: "Balken", acceptedAnswers: ["Balken", "Corpus callosum"] },
+      { points: 500, prompt: "Wie hei\xDFt die gro\xDFe Umschaltstation im Zwischenhirn, durch die fast alle Sinnesreize laufen?", answer: "Thalamus", acceptedAnswers: ["Thalamus"] },
+      { points: 500, prompt: "Wie hei\xDFt das Enzym im Speichel, das St\xE4rke in kleinere Zucker spaltet?", answer: "Amylase", acceptedAnswers: ["Amylase", "Ptyalin"] },
+      { points: 500, prompt: "Wie nennt man die sch\xFCtzende H\xFClle aus Fettgewebe, die viele Nervenfasern elektrisch isoliert?", answer: "Myelinscheide", acceptedAnswers: ["Myelinscheide", "Myelin"] }
     ]
   },
   {
     id: "cat_erfindungen",
     name: "Erfindungen & Rekorde",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Wer erfand den modernen Buchdruck mit beweglichen Lettern in Europa?", answer: "Johannes Gutenberg", acceptedAnswers: ["Johannes Gutenberg", "Gutenberg"] },
       { points: 100, prompt: "Wie hei\xDFt das derzeit h\xF6chste Geb\xE4ude der Welt in Dubai?", answer: "Burj Khalifa", acceptedAnswers: ["Burj Khalifa", "Burdsch Chalifa"] },
-      { points: 100, prompt: "Welches Landtier ist das schnellste der Welt?", answer: "Gepard", acceptedAnswers: ["Gepard", "Der Gepard"] },
       { points: 100, prompt: "Welche Firma entwickelte das erste iPhone?", answer: "Apple", acceptedAnswers: ["Apple"] },
+      { points: 100, prompt: "Welcher Erfinder lie\xDF die kommerziell erfolgreiche Gl\xFChlampe patentieren?", answer: "Thomas Edison", acceptedAnswers: ["Thomas Edison", "Thomas Alva Edison", "Edison"] },
+      { points: 100, prompt: "Welches Geb\xE4ude in Indien gilt als ber\xFChmtestes Mausoleum aus wei\xDFem Marmor?", answer: "Taj Mahal", acceptedAnswers: ["Taj Mahal", "Tadsch Mahal"] },
+      { points: 100, prompt: "Wie hei\xDFt das gr\xF6\xDFte bekannte Tier, das je auf der Erde gelebt hat?", answer: "Blauwal", acceptedAnswers: ["Blauwal"] },
+      // 200 PTS
       { points: 200, prompt: "Wer gilt als Erfinder des Automobils mit Verbrennungsmotor (1886)?", answer: "Carl Benz", acceptedAnswers: ["Carl Benz", "Karl Benz", "Benz"] },
       { points: 200, prompt: "Wie hei\xDFt der schnellste Vogel der Welt im Sturzflug?", answer: "Wanderfalke", acceptedAnswers: ["Wanderfalke"] },
+      { points: 200, prompt: "Wer meldete 1876 das Telefon in den USA erfolgreich zum Patent an?", answer: "Alexander Graham Bell", acceptedAnswers: ["Alexander Graham Bell", "Bell"] },
+      { points: 200, prompt: "In welchem Land wurde das Dynamit von Alfred Nobel erfunden?", answer: "Schweden", acceptedAnswers: ["Schweden"] },
       { points: 200, prompt: "Welches Land er\xF6ffnete 1964 den ersten Hochgeschwindigkeitszug \u201EShinkansen\u201C?", answer: "Japan", acceptedAnswers: ["Japan"] },
-      { points: 200, prompt: "Welcher Erfinder lie\xDF die kommerziell erfolgreiche Gl\xFChlampe patentieren?", answer: "Thomas Edison", acceptedAnswers: ["Thomas Edison", "Thomas Alva Edison", "Edison"] },
-      { points: 300, prompt: "In welchem Land wurde das Dynamit von Alfred Nobel erfunden?", answer: "Schweden", acceptedAnswers: ["Schweden"] },
+      { points: 200, prompt: "Welches Unternehmen stellte 1981 den ersten erfolgreichen Massenmarkt-PC vor?", answer: "IBM", acceptedAnswers: ["IBM"] },
+      // 300 PTS
       { points: 300, prompt: "Wer erfand 1989 am CERN das World Wide Web?", answer: "Tim Berners-Lee", acceptedAnswers: ["Tim Berners-Lee", "Berners-Lee"] },
       { points: 300, prompt: "Wie hei\xDFt der l\xE4ngste Tunnel der Welt (f\xFCr Eisenbahnverkehr)?", answer: "Gotthard-Basistunnel", acceptedAnswers: ["Gotthard-Basistunnel", "Gotthardtunnel", "Gotthard"] },
-      { points: 300, prompt: "Welches Geb\xE4ude in Indien gilt als ber\xFChmtestes Mausoleum aus wei\xDFem Marmor?", answer: "Taj Mahal", acceptedAnswers: ["Taj Mahal", "Tadsch Mahal"] },
-      { points: 500, prompt: "Wer meldete 1876 das Telefon in den USA erfolgreich zum Patent an?", answer: "Alexander Graham Bell", acceptedAnswers: ["Alexander Graham Bell", "Bell"] },
-      { points: 500, prompt: "Wie hei\xDFt das gr\xF6\xDFte bekannte Tier, das je auf der Erde gelebt hat?", answer: "Blauwal", acceptedAnswers: ["Blauwal"] },
-      { points: 500, prompt: "In welchem Jahr landeten erstmals Menschen auf dem Mond?", answer: "1969", acceptedAnswers: ["1969"] },
-      { points: 500, prompt: "Welches Unternehmen stellte 1981 den ersten erfolgreichen Massenmarkt-PC vor?", answer: "IBM", acceptedAnswers: ["IBM"] }
+      { points: 300, prompt: "Wer erfand 1817 in Mannheim die erste Laufmaschine (Vorl\xE4ufer des Fahrrads)?", answer: "Karl Drais", acceptedAnswers: ["Karl Drais", "Drais", "Karl von Drais"] },
+      { points: 300, prompt: "In welchem Jahr entdeckte Wilhelm Conrad R\xF6ntgen die R\xF6ntgenstrahlung?", answer: "1895", acceptedAnswers: ["1895"] },
+      { points: 300, prompt: "Wie hei\xDFt das tiefste jemals von Menschen gebohrte Loch auf der russischen Halbinsel Kola?", answer: "Kola-Bohrung", acceptedAnswers: ["Kola-Bohrung", "\xDCbertiefe Bohrung Kola", "SG-3"] },
+      { points: 300, prompt: "Welches Br\xFCderpaar unternahm 1903 den ersten gesteuerten Motorflug der Geschichte?", answer: "Gebr\xFCder Wright", acceptedAnswers: ["Gebr\xFCder Wright", "Wright", "Orville und Wilbur Wright"] },
+      // 500 PTS – Tiefere Technik- & Rekordgeschichte
+      { points: 500, prompt: "Wie hei\xDFt der antike griechische Zahnrad-Mechanismus, der als \xE4ltester Analogrechner der Welt gilt?", answer: "Antikythera-Mechanismus", acceptedAnswers: ["Antikythera-Mechanismus", "Mechanismus von Antikythera"] },
+      { points: 500, prompt: "In welchem Jahr f\xFChrte Konrad Zuse seinen programmgesteuerten Rechner Z3 offiziell vor?", answer: "1941", acceptedAnswers: ["1941"] },
+      { points: 500, prompt: "Wer entwickelte 1796 durch Versuche mit Kuhpocken die erste moderne Impfung?", answer: "Edward Jenner", acceptedAnswers: ["Edward Jenner", "Jenner"] },
+      { points: 500, prompt: "Wie hie\xDF das Schiff, mit dem 1911 Roald Amundsens Team zur Eroberung des S\xFCdpols reiste?", answer: "Fram", acceptedAnswers: ["Fram"] },
+      { points: 500, prompt: "Welcher deutsche Ingenieur lie\xDF sich 1892 den nach ihm benannten Selbstz\xFCndungsmotor patentieren?", answer: "Rudolf Diesel", acceptedAnswers: ["Rudolf Diesel", "Diesel"] },
+      { points: 500, prompt: "Wie hei\xDFt die l\xE4ngste H\xE4ngebr\xFCcke der Welt (Stand 2022, in der T\xFCrkei \xFCber den Dardanellen)?", answer: "1915 \xC7anakkale-Br\xFCcke", acceptedAnswers: ["1915 \xC7anakkale-Br\xFCcke", "Canakkale-Br\xFCcke", "\xC7anakkale-Br\xFCcke", "1915 Canakkale"] }
     ]
   },
   {
     id: "cat_internet",
     name: "Gaming & Internetkultur",
     questions: [
+      // 100 PTS
       { points: 100, prompt: "Welches Videospiel besteht fast vollst\xE4ndig aus Bl\xF6cken und wurde von Mojang entwickelt?", answer: "Minecraft", acceptedAnswers: ["Minecraft"] },
-      { points: 100, prompt: "Wie hei\xDFt der ber\xFChmte italienische Klempner von Nintendo?", answer: "Mario", acceptedAnswers: ["Mario", "Super Mario"] },
       { points: 100, prompt: "Welche Videoplattform geh\xF6rt zu Google?", answer: "YouTube", acceptedAnswers: ["YouTube", "Youtube"] },
-      { points: 100, prompt: "Wie hei\xDFt das kleine gelbe Elektro-Pok\xE9mon-Maskottchen?", answer: "Pikachu", acceptedAnswers: ["Pikachu"] },
-      { points: 200, prompt: "Welches Battle-Royale-Spiel von Epic Games wurde durch den \u201EBus\u201C bekannt?", answer: "Fortnite", acceptedAnswers: ["Fortnite"] },
-      { points: 200, prompt: "Wie hei\xDFt die Streaming-Plattform mit lila Logo, die besonders f\xFCrs Gaming bekannt ist?", answer: "Twitch", acceptedAnswers: ["Twitch"] },
-      { points: 200, prompt: "Welcher Held in \u201EThe Legend of Zelda\u201C tr\xE4gt meist eine gr\xFCne Tunika?", answer: "Link", acceptedAnswers: ["Link"] },
+      { points: 100, prompt: "Welches Battle-Royale-Spiel von Epic Games wurde durch den \u201EBus\u201C bekannt?", answer: "Fortnite", acceptedAnswers: ["Fortnite"] },
+      { points: 100, prompt: "Wie hei\xDFt die Streaming-Plattform mit lila Logo, die besonders f\xFCrs Gaming bekannt ist?", answer: "Twitch", acceptedAnswers: ["Twitch"] },
+      { points: 100, prompt: "In welchem Spiel suchen Spieler auf einem Raumschiff nach den \u201EImpostors\u201C?", answer: "Among Us", acceptedAnswers: ["Among Us"] },
+      { points: 100, prompt: "Wie hei\xDFt die allererste erfolgreiche Konsole von Sony?", answer: "PlayStation", acceptedAnswers: ["PlayStation", "PS1", "PlayStation 1"] },
+      // 200 PTS
       { points: 200, prompt: "Wof\xFCr steht die Gaming-Abk\xFCrzung \u201EAFK\u201C?", answer: "Away From Keyboard", acceptedAnswers: ["Away From Keyboard", "Nicht an der Tastatur", "Weg von der Tastatur"] },
-      { points: 300, prompt: "Welches Studio entwickelte \u201EGrand Theft Auto V\u201C und \u201ERed Dead Redemption 2\u201C?", answer: "Rockstar Games", acceptedAnswers: ["Rockstar Games", "Rockstar"] },
-      { points: 300, prompt: "Wie hei\xDFt die fiktive Stadt, in der GTA V spielt?", answer: "Los Santos", acceptedAnswers: ["Los Santos"] },
-      { points: 300, prompt: "Wof\xFCr steht die Gamer-Abk\xFCrzung \u201ENPC\u201C?", answer: "Non-Player Character", acceptedAnswers: ["Non-Player Character", "Non Playable Character", "Nicht-Spieler-Charakter"] },
-      { points: 300, prompt: "In welchem Spiel suchen Spieler auf einem Raumschiff nach den \u201EImpostors\u201C?", answer: "Among Us", acceptedAnswers: ["Among Us"] },
-      { points: 500, prompt: "Wie hei\xDFt die allererste erfolgreiche Konsole von Sony?", answer: "PlayStation", acceptedAnswers: ["PlayStation", "PS1", "PlayStation 1"] },
-      { points: 500, prompt: "Wer erfand das Puzzle-Spiel \u201ETetris\u201C im Jahr 1984?", answer: "Alexei Paschitnow", acceptedAnswers: ["Alexei Paschitnow", "Alexey Pajitnov", "Paschitnow", "Pajitnov"] },
-      { points: 500, prompt: "Wie hei\xDFt der Protagonist der \u201EThe Witcher\u201C-Spielereihe?", answer: "Geralt von Riva", acceptedAnswers: ["Geralt von Riva", "Geralt", "Geralt of Rivia"] },
-      { points: 500, prompt: "Welcher Fehlercode im Web bedeutet \u201ESeite nicht gefunden\u201C?", answer: "404", acceptedAnswers: ["404", "Error 404"] }
+      { points: 200, prompt: "Wof\xFCr steht die Gamer-Abk\xFCrzung \u201ENPC\u201C?", answer: "Non-Player Character", acceptedAnswers: ["Non-Player Character", "Non Playable Character", "Nicht-Spieler-Charakter"] },
+      { points: 200, prompt: "Welcher Fehlercode im Web bedeutet \u201ESeite nicht gefunden\u201C?", answer: "404", acceptedAnswers: ["404", "Error 404"] },
+      { points: 200, prompt: "Wie hei\xDFt der Protagonist der \u201EThe Witcher\u201C-Spielereihe?", answer: "Geralt von Riva", acceptedAnswers: ["Geralt von Riva", "Geralt", "Geralt of Rivia"] },
+      { points: 200, prompt: "Wie hei\xDFt die fiktive Stadt, in der GTA V spielt?", answer: "Los Santos", acceptedAnswers: ["Los Santos"] },
+      { points: 200, prompt: "Welches Studio entwickelte \u201EGrand Theft Auto V\u201C und \u201ERed Dead Redemption 2\u201C?", answer: "Rockstar Games", acceptedAnswers: ["Rockstar Games", "Rockstar"] },
+      // 300 PTS
+      { points: 300, prompt: "Wer erfand das Puzzle-Spiel \u201ETetris\u201C im Jahr 1984?", answer: "Alexei Paschitnow", acceptedAnswers: ["Alexei Paschitnow", "Alexey Pajitnov", "Paschitnow", "Pajitnov"] },
+      { points: 300, prompt: "Wie hei\xDFt der ber\xFChmte japanische Spieleentwickler hinter Mario, Zelda und Donkey Kong?", answer: "Shigeru Miyamoto", acceptedAnswers: ["Shigeru Miyamoto", "Miyamoto"] },
+      { points: 300, prompt: "Welcher HTTP-Statuscode bedeutet umgangssprachlich \u201EAlles okay\u201C?", answer: "200", acceptedAnswers: ["200"] },
+      { points: 300, prompt: "In welchem Spiel k\xE4mpft man im Modus \u201ELeague\u201C auf der Karte \u201EKluft der Beschw\xF6rer\u201C?", answer: "League of Legends", acceptedAnswers: ["League of Legends", "LoL"] },
+      { points: 300, prompt: "Wie hei\xDFt das legend\xE4re Valve-Spiel mit der Portal-Gun und der KI GLaDOS?", answer: "Portal", acceptedAnswers: ["Portal", "Portal 2"] },
+      { points: 300, prompt: "Welches Studio entwickelte \u201EElden Ring\u201C und \u201EDark Souls\u201C?", answer: "FromSoftware", acceptedAnswers: ["FromSoftware", "From Software"] },
+      // 500 PTS – Nerd- & Retro-Experten
+      { points: 500, prompt: "Welcher scherzhafte HTTP-Statuscode lautet offiziell \u201EI\u2019m a teapot\u201C?", answer: "418", acceptedAnswers: ["418"] },
+      { points: 500, prompt: "Wie hie\xDF die allererste kommerzielle Heim-Spielkonsole der Welt aus dem Jahr 1972?", answer: "Magnavox Odyssey", acceptedAnswers: ["Magnavox Odyssey", "Odyssey"] },
+      { points: 500, prompt: "Welcher Programmierer war federf\xFChrend an den 3D-Engines von \u201EDoom\u201C und \u201EQuake\u201C beteiligt?", answer: "John Carmack", acceptedAnswers: ["John Carmack", "Carmack"] },
+      { points: 500, prompt: "Wie hei\xDFt das 1995 in Japan erschienene Rollenspiel von Square mit Zeitreisen, entworfen vom \u201EDream Team\u201C?", answer: "Chrono Trigger", acceptedAnswers: ["Chrono Trigger"] },
+      { points: 500, prompt: "Wie hei\xDFt die ber\xFChmte Cheat-Kombination \u201Eoben, oben, unten, unten, links, rechts, links, rechts, B, A\u201C?", answer: "Konami-Code", acceptedAnswers: ["Konami-Code", "Konami Code"] },
+      { points: 500, prompt: "Wie hei\xDFt der fiktive Virus bzw. die Plage in \u201EThe Last of Us\u201C, die auf einem realen Pilz basiert?", answer: "Cordyceps", acceptedAnswers: ["Cordyceps"] }
     ]
   }
 ];
@@ -967,6 +1230,7 @@ var KEY_REPORTS = "qd:reports";
 var KEY_CATEGORIES = "qd:categories";
 var KEY_QUESTIONS = "qd:questions";
 var KEY_QUESTION_USAGE = "qd:question_usage";
+var KEY_QUESTION_USAGE_SEQ = "qd:question_usage_seq";
 var KEY_STATS = "qd:stats";
 var KEY_MATCHES = "qd:matches";
 var KEY_AUDIT = "qd:audit_log";
@@ -1057,18 +1321,28 @@ var RedisDatabase = class {
     const seeded = buildSeedRecords();
     const catMap = {};
     for (const c of seeded.categories) {
-      if (!existingCats[c.id]) catMap[c.id] = c;
+      const existing = existingCats[c.id];
+      catMap[c.id] = existing ? { ...c, order: existing.order, createdAt: existing.createdAt } : c;
     }
+    const seededQIds = new Set(seeded.questions.map((q) => q.id));
     const qMap = {};
     for (const q of seeded.questions) {
-      if (!existingQs[q.id]) qMap[q.id] = q;
+      const existing = existingQs[q.id];
+      qMap[q.id] = existing ? { ...q, createdAt: existing.createdAt } : q;
     }
+    const staleSeedQIds = Object.keys(existingQs).filter(
+      (id) => id.startsWith("q_cat_") && !seededQIds.has(id)
+    );
     const tasks = [];
     if (Object.keys(catMap).length > 0) {
       tasks.push(store.hset(KEY_CATEGORIES, catMap));
     }
     if (Object.keys(qMap).length > 0) {
       tasks.push(store.hset(KEY_QUESTIONS, qMap));
+    }
+    if (staleSeedQIds.length > 0) {
+      tasks.push(store.hdel(KEY_QUESTIONS, ...staleSeedQIds));
+      tasks.push(store.hdel(KEY_QUESTION_USAGE, ...staleSeedQIds));
     }
     tasks.push(store.set(KEY_SEEDED, "1"));
     tasks.push(store.set(KEY_SEED_VERSION, SEED_VERSION));
@@ -1548,9 +1822,11 @@ var RedisDatabase = class {
   async markQuestionsUsed(ids, nowMs = Date.now()) {
     if (ids.length === 0) return;
     const store = getStore();
+    const seq = await store.incr(KEY_QUESTION_USAGE_SEQ);
+    const stamp = Math.max(nowMs, 1) * 1e3 + seq % 1e3;
     const map = {};
     for (const id of ids) {
-      map[id] = nowMs;
+      map[id] = stamp;
     }
     await store.hset(KEY_QUESTION_USAGE, map);
   }
@@ -2032,6 +2308,27 @@ function buildRankings(room) {
     colorIndex: m.colorIndex
   })).sort((a, b) => b.score - a.score || b.lives - a.lives);
 }
+function getNormalizedTeamCategories(room, allCats) {
+  const validIds = new Set(allCats.map((c) => c.id));
+  const raw = room.settings.teamCategoryIds;
+  const redSeen = /* @__PURE__ */ new Set();
+  const red = [];
+  for (const id of raw?.red ?? []) {
+    if (typeof id === "string" && validIds.has(id) && !redSeen.has(id) && red.length < 3) {
+      redSeen.add(id);
+      red.push(id);
+    }
+  }
+  const blueSeen = /* @__PURE__ */ new Set();
+  const blue = [];
+  for (const id of raw?.blue ?? []) {
+    if (typeof id === "string" && validIds.has(id) && !redSeen.has(id) && !blueSeen.has(id) && blue.length < 3) {
+      blueSeen.add(id);
+      blue.push(id);
+    }
+  }
+  return { red, blue };
+}
 function getStartReadiness(room, allCats) {
   const playing = getPlayingMembers(room);
   if (playing.length < 2) {
@@ -2054,11 +2351,33 @@ function getStartReadiness(room, allCats) {
       reason: `Warte auf Bereit: ${notReady.map((m) => m.name).join(", ")}`
     };
   }
-  const chosenCats = room.settings.selectedCategoryIds.filter(
-    (id) => allCats.some((c) => c.id === id)
-  );
-  if (chosenCats.length < 1) {
-    return { allReady: false, reason: "Mindestens eine Kategorie muss gew\xE4hlt sein." };
+  if (room.settings.mode === "team") {
+    const teamCats = getNormalizedTeamCategories(room, allCats);
+    if (teamCats.red.length < 3 && teamCats.blue.length < 3) {
+      return {
+        allReady: false,
+        reason: `${room.teams.red.name} (${teamCats.red.length}/3) und ${room.teams.blue.name} (${teamCats.blue.length}/3) m\xFCssen je 3 Kategorien w\xE4hlen.`
+      };
+    }
+    if (teamCats.red.length < 3) {
+      return {
+        allReady: false,
+        reason: `${room.teams.red.name} muss noch ${3 - teamCats.red.length} Kategorie${3 - teamCats.red.length === 1 ? "" : "n"} w\xE4hlen (${teamCats.red.length}/3).`
+      };
+    }
+    if (teamCats.blue.length < 3) {
+      return {
+        allReady: false,
+        reason: `${room.teams.blue.name} muss noch ${3 - teamCats.blue.length} Kategorie${3 - teamCats.blue.length === 1 ? "" : "n"} w\xE4hlen (${teamCats.blue.length}/3).`
+      };
+    }
+  } else {
+    const chosenCats = room.settings.selectedCategoryIds.filter(
+      (id) => allCats.some((c) => c.id === id)
+    );
+    if (chosenCats.length < 1) {
+      return { allReady: false, reason: "Mindestens eine Kategorie muss gew\xE4hlt sein." };
+    }
   }
   return { allReady: true, reason: null };
 }
@@ -2234,7 +2553,8 @@ function buildSnapshotForUser(room, viewerUserId, allCats, nowMs) {
     settings: {
       ...room.settings,
       isPublic: room.settings.isPublic !== false,
-      selectedCategoryIds: [...room.settings.selectedCategoryIds]
+      selectedCategoryIds: [...room.settings.selectedCategoryIds],
+      teamCategoryIds: getNormalizedTeamCategories(room, allCats)
     },
     members: room.members.map(({ lastSeenMs, ...m }) => ({
       ...m,
@@ -2309,6 +2629,7 @@ var gameManager = {
         answerTimeSec: 25,
         livesPerActor: 3,
         selectedCategoryIds: defaultCatIds,
+        teamCategoryIds: { red: [], blue: [] },
         hostPlays: false,
         isPublic: true
       },
@@ -2529,6 +2850,7 @@ var gameManager = {
           }
           if (room.members.length < 3 && room.settings.mode === "team") {
             room.settings.mode = "ffa";
+            room.settings.teamCategoryIds = { red: [], blue: [] };
             room.members.forEach((m) => {
               m.team = null;
             });
@@ -2600,6 +2922,7 @@ var gameManager = {
             await getStore().del(userRoomKey(removed.userId));
             if (room.members.length < 3 && room.settings.mode === "team") {
               room.settings.mode = "ffa";
+              room.settings.teamCategoryIds = { red: [], blue: [] };
               room.members.forEach((m) => {
                 m.team = null;
               });
@@ -2633,6 +2956,7 @@ var gameManager = {
             await getStore().del(userRoomKey(removed.userId));
             if (room.members.length < 3 && room.settings.mode === "team") {
               room.settings.mode = "ffa";
+              room.settings.teamCategoryIds = { red: [], blue: [] };
               room.members.forEach((m) => {
                 m.team = null;
               });
@@ -2663,6 +2987,46 @@ var gameManager = {
             member.ready = false;
             break;
           }
+          case "lobby:toggle_team_category": {
+            if (room.phase !== "lobby" || room.settings.mode !== "team") break;
+            const categoryId = typeof msg.categoryId === "string" ? msg.categoryId : "";
+            if (!allCats.some((c) => c.id === categoryId)) {
+              return { error: "Kategorie wurde nicht gefunden.", status: 404 };
+            }
+            const isHost = room.hostUserId === user.id;
+            let targetTeam = null;
+            if (msg.team === "red" || msg.team === "blue") {
+              if (!isHost && member.team !== msg.team) {
+                return { error: "Du kannst nur Kategorien f\xFCr dein eigenes Team w\xE4hlen.", status: 403 };
+              }
+              targetTeam = msg.team;
+            } else if (member.team === "red" || member.team === "blue") {
+              targetTeam = member.team;
+            }
+            if (!targetTeam) {
+              return { error: "Bitte w\xE4hle zuerst ein Team aus.", status: 400 };
+            }
+            const teamCats = getNormalizedTeamCategories(room, allCats);
+            const otherTeam = targetTeam === "red" ? "blue" : "red";
+            if (teamCats[otherTeam].includes(categoryId)) {
+              const otherName = otherTeam === "red" ? room.teams.red.name : room.teams.blue.name;
+              return {
+                error: `Diese Kategorie wurde bereits von ${otherName} gew\xE4hlt.`,
+                status: 409
+              };
+            }
+            if (teamCats[targetTeam].includes(categoryId)) {
+              teamCats[targetTeam] = teamCats[targetTeam].filter((id) => id !== categoryId);
+            } else {
+              if (teamCats[targetTeam].length >= 3) {
+                return { error: "Jedes Team kann genau 3 Kategorien w\xE4hlen.", status: 400 };
+              }
+              teamCats[targetTeam] = [...teamCats[targetTeam], categoryId];
+            }
+            room.settings.teamCategoryIds = teamCats;
+            room.settings.selectedCategoryIds = [...teamCats.red, ...teamCats.blue];
+            break;
+          }
           case "lobby:update_settings": {
             if (room.phase !== "lobby") break;
             if (room.hostUserId !== user.id) {
@@ -2682,12 +3046,24 @@ var gameManager = {
               if (msg.mode === "team" && room.members.length < 3) {
                 return { error: "Team-Modus ist erst ab 3 Personen in der Lobby verf\xFCgbar.", status: 400 };
               }
+              const modeChanged = room.settings.mode !== msg.mode;
               room.settings.mode = msg.mode;
-              if (msg.mode === "team") autoBalanceTeams(room);
-              else {
+              if (msg.mode === "team") {
+                autoBalanceTeams(room);
+                if (modeChanged) {
+                  room.settings.teamCategoryIds = { red: [], blue: [] };
+                  room.settings.selectedCategoryIds = [];
+                } else {
+                  room.settings.teamCategoryIds = getNormalizedTeamCategories(room, allCats);
+                }
+              } else {
                 room.members.forEach((m) => {
                   m.team = null;
                 });
+                room.settings.teamCategoryIds = { red: [], blue: [] };
+                if (modeChanged && room.settings.selectedCategoryIds.length === 0) {
+                  room.settings.selectedCategoryIds = allCats.slice(0, 6).map((c) => c.id);
+                }
               }
             }
             if (typeof msg.answerTimeSec === "number" && Number.isFinite(msg.answerTimeSec)) {
@@ -2726,20 +3102,37 @@ var gameManager = {
             if (!allReady) {
               return { error: reason ?? "Noch nicht alle bereit.", status: 400 };
             }
-            const chosenCats = room.settings.selectedCategoryIds.map((id) => allCats.find((c) => c.id === id)).filter((c) => Boolean(c)).slice(0, 6);
-            if (chosenCats.length === 0) {
+            let chosenEntries;
+            if (room.settings.mode === "team") {
+              const teamCats = getNormalizedTeamCategories(room, allCats);
+              chosenEntries = [
+                ...teamCats.red.map((id) => allCats.find((c) => c.id === id)).filter((c) => Boolean(c)).map((cat) => ({ cat, pickedByTeam: "red" })),
+                ...teamCats.blue.map((id) => allCats.find((c) => c.id === id)).filter((c) => Boolean(c)).map((cat) => ({ cat, pickedByTeam: "blue" }))
+              ];
+              if (chosenEntries.length !== 6) {
+                return { error: "Beide Teams m\xFCssen jeweils genau 3 Kategorien w\xE4hlen.", status: 400 };
+              }
+            } else {
+              chosenEntries = room.settings.selectedCategoryIds.map((id) => allCats.find((c) => c.id === id)).filter((c) => Boolean(c)).slice(0, 6).map((cat) => ({ cat }));
+            }
+            if (chosenEntries.length === 0) {
               return { error: "Keine Kategorien verf\xFCgbar.", status: 400 };
             }
             const [allQuestions, usageMap] = await Promise.all([
               db.listQuestions(),
               db.getQuestionUsageMap()
             ]);
-            room.boardCategories = chosenCats.map((c) => ({ id: c.id, name: c.name }));
+            room.boardCategories = chosenEntries.map(({ cat, pickedByTeam }) => ({
+              id: cat.id,
+              name: cat.name,
+              ...pickedByTeam ? { pickedByTeam } : {}
+            }));
             room.boardQuestions = {};
             room.board = [];
             const usedSet = new Set(room.usedQuestionIds ?? []);
+            const lastRoundSet = new Set(room.lastRoundQuestionIds ?? []);
             const pickedGlobalIds = [];
-            for (const cat of chosenCats) {
+            for (const { cat } of chosenEntries) {
               for (const pts of POINT_VALUES) {
                 const pool = allQuestions.filter((q) => q.categoryId === cat.id && q.points === pts);
                 const key = `${cat.id}_${pts}`;
@@ -2758,7 +3151,8 @@ var gameManager = {
                   let sourcePool = unusedPool;
                   if (unusedPool.length === 0) {
                     pool.forEach((q) => usedSet.delete(q.id));
-                    sourcePool = pool;
+                    const notLastRound = pool.filter((q) => !lastRoundSet.has(q.id));
+                    sourcePool = notLastRound.length > 0 ? notLastRound : pool;
                   }
                   let minUsage = Infinity;
                   for (const q of sourcePool) {
@@ -2769,7 +3163,7 @@ var gameManager = {
                   const picked = lruCandidates[Math.floor(Math.random() * lruCandidates.length)];
                   usedSet.add(picked.id);
                   pickedGlobalIds.push(picked.id);
-                  usageMap[picked.id] = nowMs;
+                  usageMap[picked.id] = nowMs * 1e3 + 999;
                   const shuffledOptions = Array.isArray(picked.options) && picked.options.length >= 2 ? shuffleCopy(picked.options) : void 0;
                   room.boardQuestions[key] = {
                     cellKey: key,
@@ -2795,7 +3189,8 @@ var gameManager = {
                 }
               }
             }
-            room.usedQuestionIds = Array.from(usedSet).slice(-2e3);
+            room.usedQuestionIds = Array.from(usedSet).slice(-5e3);
+            room.lastRoundQuestionIds = pickedGlobalIds;
             await db.markQuestionsUsed(pickedGlobalIds, nowMs);
             const lives = room.settings.livesPerActor;
             room.members.forEach((m) => {
@@ -3194,6 +3589,7 @@ var gameManager = {
           }
           if (room.members.length < 3 && room.settings.mode === "team") {
             room.settings.mode = "ffa";
+            room.settings.teamCategoryIds = { red: [], blue: [] };
             room.members.forEach((m) => {
               m.team = null;
             });

@@ -100,6 +100,7 @@ export interface RoomSettings {
   answerTimeSec: number;
   livesPerActor: number;
   selectedCategoryIds: string[];
+  teamCategoryIds?: Record<TeamId, string[]>;
   hostPlays: boolean;
   isPublic?: boolean;
 }
@@ -224,7 +225,7 @@ export interface RoomSnapshot {
   members: RoomMember[];
   bannedUsers: RoomBannedUser[];
   teams: Record<TeamId, TeamState>;
-  categories: { id: string; name: string }[];
+  categories: { id: string; name: string; pickedByTeam?: TeamId }[];
   board: BoardCell[];
   turnActorId: string | null;
   turnActorLabel: string | null;

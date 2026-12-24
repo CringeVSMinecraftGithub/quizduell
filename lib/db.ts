@@ -56,6 +56,7 @@ const KEY_REPORTS = 'qd:reports';
 const KEY_CATEGORIES = 'qd:categories';
 const KEY_QUESTIONS = 'qd:questions';
 const KEY_QUESTION_USAGE = 'qd:question_usage';
+const KEY_QUESTION_USAGE_SEQ = 'qd:question_usage_seq';
 const KEY_STATS = 'qd:stats';
 const KEY_MATCHES = 'qd:matches';
 const KEY_AUDIT = 'qd:audit_log';
@@ -149,7 +150,7 @@ class RedisDatabase {
     const currentVersion = await store.get<string>(KEY_SEED_VERSION);
     if (String(currentVersion ?? '') === SEED_VERSION) return;
 
-    // Additive seeding: merge missing seed categories & questions without overwriting admin edits
+    // Sync built-in seed categories & questions on version bump while preserving custom admin items
     const [existingCatsRaw, existingQsRaw] = await Promise.all([
       store.hgetall<Record<string, CategoryRecord>>(KEY_CATEGORIES),
       store.hgetall<Record<string, QuestionRecord>>(KEY_QUESTIONS),
@@ -160,12 +161,22 @@ class RedisDatabase {
     const seeded = buildSeedRecords();
     const catMap: Record<string, CategoryRecord> = {};
     for (const c of seeded.categories) {
-      if (!existingCats[c.id]) catMap[c.id] = c;
+      const existing = existingCats[c.id];
+      catMap[c.id] = existing ? { ...c, order: existing.order, createdAt: existing.createdAt } : c;
     }
+
+    const seededQIds = new Set(seeded.questions.map((q) => q.id));
     const qMap: Record<string, QuestionRecord> = {};
     for (const q of seeded.questions) {
-      if (!existingQs[q.id]) qMap[q.id] = q;
+      const existing = existingQs[q.id];
+      qMap[q.id] = existing ? { ...q, createdAt: existing.createdAt } : q;
     }
+
+    // Remove orphaned built-in seed IDs (q_cat_...) that no longer exist in current SEED_DATA
+    // Custom admin-created questions use generated hex IDs (q_<12 hex>) and are never touched.
+    const staleSeedQIds = Object.keys(existingQs).filter(
+      (id) => id.startsWith('q_cat_') && !seededQIds.has(id)
+    );
 
     const tasks: Promise<unknown>[] = [];
     if (Object.keys(catMap).length > 0) {
@@ -173,6 +184,10 @@ class RedisDatabase {
     }
     if (Object.keys(qMap).length > 0) {
       tasks.push(store.hset(KEY_QUESTIONS, qMap));
+    }
+    if (staleSeedQIds.length > 0) {
+      tasks.push(store.hdel(KEY_QUESTIONS, ...staleSeedQIds));
+      tasks.push(store.hdel(KEY_QUESTION_USAGE, ...staleSeedQIds));
     }
     tasks.push(store.set(KEY_SEEDED, '1'));
     tasks.push(store.set(KEY_SEED_VERSION, SEED_VERSION));
@@ -770,9 +785,13 @@ class RedisDatabase {
   public async markQuestionsUsed(ids: string[], nowMs = Date.now()): Promise<void> {
     if (ids.length === 0) return;
     const store = getStore();
+    // Monotonic composite score (ms * 1000 + seq%1000) stays strictly below Number.MAX_SAFE_INTEGER
+    // and guarantees consecutive rounds never collide even inside the same millisecond.
+    const seq = await store.incr(KEY_QUESTION_USAGE_SEQ);
+    const stamp = Math.max(nowMs, 1) * 1000 + (seq % 1000);
     const map: Record<string, number> = {};
     for (const id of ids) {
-      map[id] = nowMs;
+      map[id] = stamp;
     }
     await store.hset(KEY_QUESTION_USAGE, map);
   }

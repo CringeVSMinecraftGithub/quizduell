@@ -114,19 +114,21 @@ interface StoredRoom {
     answerTimeSec: number;
     livesPerActor: number;
     selectedCategoryIds: string[];
+    teamCategoryIds?: Record<TeamId, string[]>;
     hostPlays: boolean;
     isPublic?: boolean;
   };
   members: StoredMember[];
   bannedUsers?: RoomBannedUser[];
   teams: Record<TeamId, TeamState>;
-  boardCategories: { id: string; name: string }[];
+  boardCategories: { id: string; name: string; pickedByTeam?: TeamId }[];
   boardQuestions: Record<string, InternalQuestion>;
   board: BoardCell[];
   turnOrder: string[];
   turnIndex: number;
   activeQuestion: StoredActiveQuestion | null;
   usedQuestionIds?: string[];
+  lastRoundQuestionIds?: string[];
   matchId?: string;
   statsRecorded?: boolean;
   roundNumber: number;
@@ -390,6 +392,37 @@ function buildRankings(room: StoredRoom): RoomRankingEntry[] {
     .sort((a, b) => b.score - a.score || b.lives - a.lives);
 }
 
+function getNormalizedTeamCategories(
+  room: StoredRoom,
+  allCats: CategoryRecord[]
+): Record<TeamId, string[]> {
+  const validIds = new Set(allCats.map((c) => c.id));
+  const raw = room.settings.teamCategoryIds;
+  const redSeen = new Set<string>();
+  const red: string[] = [];
+  for (const id of raw?.red ?? []) {
+    if (typeof id === 'string' && validIds.has(id) && !redSeen.has(id) && red.length < 3) {
+      redSeen.add(id);
+      red.push(id);
+    }
+  }
+  const blueSeen = new Set<string>();
+  const blue: string[] = [];
+  for (const id of raw?.blue ?? []) {
+    if (
+      typeof id === 'string' &&
+      validIds.has(id) &&
+      !redSeen.has(id) &&
+      !blueSeen.has(id) &&
+      blue.length < 3
+    ) {
+      blueSeen.add(id);
+      blue.push(id);
+    }
+  }
+  return { red, blue };
+}
+
 function getStartReadiness(
   room: StoredRoom,
   allCats: CategoryRecord[]
@@ -416,11 +449,33 @@ function getStartReadiness(
       reason: `Warte auf Bereit: ${notReady.map((m) => m.name).join(', ')}`,
     };
   }
-  const chosenCats = room.settings.selectedCategoryIds.filter((id) =>
-    allCats.some((c) => c.id === id)
-  );
-  if (chosenCats.length < 1) {
-    return { allReady: false, reason: 'Mindestens eine Kategorie muss gewählt sein.' };
+  if (room.settings.mode === 'team') {
+    const teamCats = getNormalizedTeamCategories(room, allCats);
+    if (teamCats.red.length < 3 && teamCats.blue.length < 3) {
+      return {
+        allReady: false,
+        reason: `${room.teams.red.name} (${teamCats.red.length}/3) und ${room.teams.blue.name} (${teamCats.blue.length}/3) müssen je 3 Kategorien wählen.`,
+      };
+    }
+    if (teamCats.red.length < 3) {
+      return {
+        allReady: false,
+        reason: `${room.teams.red.name} muss noch ${3 - teamCats.red.length} Kategorie${3 - teamCats.red.length === 1 ? '' : 'n'} wählen (${teamCats.red.length}/3).`,
+      };
+    }
+    if (teamCats.blue.length < 3) {
+      return {
+        allReady: false,
+        reason: `${room.teams.blue.name} muss noch ${3 - teamCats.blue.length} Kategorie${3 - teamCats.blue.length === 1 ? '' : 'n'} wählen (${teamCats.blue.length}/3).`,
+      };
+    }
+  } else {
+    const chosenCats = room.settings.selectedCategoryIds.filter((id) =>
+      allCats.some((c) => c.id === id)
+    );
+    if (chosenCats.length < 1) {
+      return { allReady: false, reason: 'Mindestens eine Kategorie muss gewählt sein.' };
+    }
   }
   return { allReady: true, reason: null };
 }
@@ -651,6 +706,7 @@ function buildSnapshotForUser(
       ...room.settings,
       isPublic: room.settings.isPublic !== false,
       selectedCategoryIds: [...room.settings.selectedCategoryIds],
+      teamCategoryIds: getNormalizedTeamCategories(room, allCats),
     },
     members: room.members.map(({ lastSeenMs, ...m }) => ({
       ...m,
@@ -738,6 +794,7 @@ export const gameManager = {
         answerTimeSec: 25,
         livesPerActor: 3,
         selectedCategoryIds: defaultCatIds,
+        teamCategoryIds: { red: [], blue: [] },
         hostPlays: false,
         isPublic: true,
       },
@@ -1002,6 +1059,7 @@ export const gameManager = {
           }
           if (room.members.length < 3 && room.settings.mode === 'team') {
             room.settings.mode = 'ffa';
+            room.settings.teamCategoryIds = { red: [], blue: [] };
             room.members.forEach((m) => {
               m.team = null;
             });
@@ -1092,6 +1150,7 @@ export const gameManager = {
         await getStore().del(userRoomKey(removed.userId));
         if (room.members.length < 3 && room.settings.mode === 'team') {
           room.settings.mode = 'ffa';
+          room.settings.teamCategoryIds = { red: [], blue: [] };
           room.members.forEach((m) => {
             m.team = null;
           });
@@ -1131,6 +1190,7 @@ export const gameManager = {
         await getStore().del(userRoomKey(removed.userId));
         if (room.members.length < 3 && room.settings.mode === 'team') {
           room.settings.mode = 'ffa';
+          room.settings.teamCategoryIds = { red: [], blue: [] };
           room.members.forEach((m) => {
             m.team = null;
           });
@@ -1169,6 +1229,47 @@ export const gameManager = {
         break;
       }
 
+      case 'lobby:toggle_team_category': {
+        if (room.phase !== 'lobby' || room.settings.mode !== 'team') break;
+        const categoryId = typeof msg.categoryId === 'string' ? msg.categoryId : '';
+        if (!allCats.some((c) => c.id === categoryId)) {
+          return { error: 'Kategorie wurde nicht gefunden.', status: 404 };
+        }
+        const isHost = room.hostUserId === user.id;
+        let targetTeam: TeamId | null = null;
+        if (msg.team === 'red' || msg.team === 'blue') {
+          if (!isHost && member.team !== msg.team) {
+            return { error: 'Du kannst nur Kategorien für dein eigenes Team wählen.', status: 403 };
+          }
+          targetTeam = msg.team;
+        } else if (member.team === 'red' || member.team === 'blue') {
+          targetTeam = member.team;
+        }
+        if (!targetTeam) {
+          return { error: 'Bitte wähle zuerst ein Team aus.', status: 400 };
+        }
+        const teamCats = getNormalizedTeamCategories(room, allCats);
+        const otherTeam: TeamId = targetTeam === 'red' ? 'blue' : 'red';
+        if (teamCats[otherTeam].includes(categoryId)) {
+          const otherName = otherTeam === 'red' ? room.teams.red.name : room.teams.blue.name;
+          return {
+            error: `Diese Kategorie wurde bereits von ${otherName} gewählt.`,
+            status: 409,
+          };
+        }
+        if (teamCats[targetTeam].includes(categoryId)) {
+          teamCats[targetTeam] = teamCats[targetTeam].filter((id) => id !== categoryId);
+        } else {
+          if (teamCats[targetTeam].length >= 3) {
+            return { error: 'Jedes Team kann genau 3 Kategorien wählen.', status: 400 };
+          }
+          teamCats[targetTeam] = [...teamCats[targetTeam], categoryId];
+        }
+        room.settings.teamCategoryIds = teamCats;
+        room.settings.selectedCategoryIds = [...teamCats.red, ...teamCats.blue];
+        break;
+      }
+
       case 'lobby:update_settings': {
         if (room.phase !== 'lobby') break;
         if (room.hostUserId !== user.id) {
@@ -1188,12 +1289,24 @@ export const gameManager = {
           if (msg.mode === 'team' && room.members.length < 3) {
             return { error: 'Team-Modus ist erst ab 3 Personen in der Lobby verfügbar.', status: 400 };
           }
+          const modeChanged = room.settings.mode !== msg.mode;
           room.settings.mode = msg.mode;
-          if (msg.mode === 'team') autoBalanceTeams(room);
-          else {
+          if (msg.mode === 'team') {
+            autoBalanceTeams(room);
+            if (modeChanged) {
+              room.settings.teamCategoryIds = { red: [], blue: [] };
+              room.settings.selectedCategoryIds = [];
+            } else {
+              room.settings.teamCategoryIds = getNormalizedTeamCategories(room, allCats);
+            }
+          } else {
             room.members.forEach((m) => {
               m.team = null;
             });
+            room.settings.teamCategoryIds = { red: [], blue: [] };
+            if (modeChanged && room.settings.selectedCategoryIds.length === 0) {
+              room.settings.selectedCategoryIds = allCats.slice(0, 6).map((c) => c.id);
+            }
           }
         }
         if (typeof msg.answerTimeSec === 'number' && Number.isFinite(msg.answerTimeSec)) {
@@ -1235,11 +1348,30 @@ export const gameManager = {
         if (!allReady) {
           return { error: reason ?? 'Noch nicht alle bereit.', status: 400 };
         }
-        const chosenCats = room.settings.selectedCategoryIds
-          .map((id) => allCats.find((c) => c.id === id))
-          .filter((c): c is CategoryRecord => Boolean(c))
-          .slice(0, 6);
-        if (chosenCats.length === 0) {
+        let chosenEntries: { cat: CategoryRecord; pickedByTeam?: TeamId }[];
+        if (room.settings.mode === 'team') {
+          const teamCats = getNormalizedTeamCategories(room, allCats);
+          chosenEntries = [
+            ...teamCats.red
+              .map((id) => allCats.find((c) => c.id === id))
+              .filter((c): c is CategoryRecord => Boolean(c))
+              .map((cat) => ({ cat, pickedByTeam: 'red' as TeamId })),
+            ...teamCats.blue
+              .map((id) => allCats.find((c) => c.id === id))
+              .filter((c): c is CategoryRecord => Boolean(c))
+              .map((cat) => ({ cat, pickedByTeam: 'blue' as TeamId })),
+          ];
+          if (chosenEntries.length !== 6) {
+            return { error: 'Beide Teams müssen jeweils genau 3 Kategorien wählen.', status: 400 };
+          }
+        } else {
+          chosenEntries = room.settings.selectedCategoryIds
+            .map((id) => allCats.find((c) => c.id === id))
+            .filter((c): c is CategoryRecord => Boolean(c))
+            .slice(0, 6)
+            .map((cat) => ({ cat }));
+        }
+        if (chosenEntries.length === 0) {
           return { error: 'Keine Kategorien verfügbar.', status: 400 };
         }
 
@@ -1247,14 +1379,19 @@ export const gameManager = {
           db.listQuestions(),
           db.getQuestionUsageMap(),
         ]);
-        room.boardCategories = chosenCats.map((c) => ({ id: c.id, name: c.name }));
+        room.boardCategories = chosenEntries.map(({ cat, pickedByTeam }) => ({
+          id: cat.id,
+          name: cat.name,
+          ...(pickedByTeam ? { pickedByTeam } : {}),
+        }));
         room.boardQuestions = {};
         room.board = [];
 
         const usedSet = new Set(room.usedQuestionIds ?? []);
+        const lastRoundSet = new Set(room.lastRoundQuestionIds ?? []);
         const pickedGlobalIds: string[] = [];
 
-        for (const cat of chosenCats) {
+        for (const { cat } of chosenEntries) {
           for (const pts of POINT_VALUES) {
             const pool = allQuestions.filter((q) => q.categoryId === cat.id && q.points === pts);
             const key = `${cat.id}_${pts}`;
@@ -1269,14 +1406,17 @@ export const gameManager = {
                 outcome: null,
               });
             } else {
+              // Strict repeat protection:
+              // 1. Prefer questions never played in this room (usedSet) AND not from the immediately previous round
               const unusedPool = pool.filter((q) => !usedSet.has(q.id));
               let sourcePool = unusedPool;
               if (unusedPool.length === 0) {
-                // Slot exhausted: recycle only this slot's IDs so other slots keep repeat protection
+                // Slot exhausted: recycle only this slot's IDs while still blocking last round's exact question
                 pool.forEach((q) => usedSet.delete(q.id));
-                sourcePool = pool;
+                const notLastRound = pool.filter((q) => !lastRoundSet.has(q.id));
+                sourcePool = notLastRound.length > 0 ? notLastRound : pool;
               }
-              // Global LRU rotation across rooms & rounds: pick among the least-recently-used candidates
+              // 2. Global LRU rotation across all rooms & rounds (monotonic stamp)
               let minUsage = Infinity;
               for (const q of sourcePool) {
                 const ts = usageMap[q.id] ?? 0;
@@ -1287,7 +1427,7 @@ export const gameManager = {
                 lruCandidates[Math.floor(Math.random() * lruCandidates.length)];
               usedSet.add(picked.id);
               pickedGlobalIds.push(picked.id);
-              usageMap[picked.id] = nowMs;
+              usageMap[picked.id] = nowMs * 1000 + 999;
 
               const shuffledOptions =
                 Array.isArray(picked.options) && picked.options.length >= 2
@@ -1318,7 +1458,8 @@ export const gameManager = {
             }
           }
         }
-        room.usedQuestionIds = Array.from(usedSet).slice(-2000);
+        room.usedQuestionIds = Array.from(usedSet).slice(-5000);
+        room.lastRoundQuestionIds = pickedGlobalIds;
         await db.markQuestionsUsed(pickedGlobalIds, nowMs);
 
         const lives = room.settings.livesPerActor;
@@ -1754,6 +1895,7 @@ export const gameManager = {
           }
           if (room.members.length < 3 && room.settings.mode === 'team') {
             room.settings.mode = 'ffa';
+            room.settings.teamCategoryIds = { red: [], blue: [] };
             room.members.forEach((m) => {
               m.team = null;
             });

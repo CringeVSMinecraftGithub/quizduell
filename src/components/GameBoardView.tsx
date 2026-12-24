@@ -261,10 +261,27 @@ export function GameBoardView({ user, room, send, onLeave, onToast }: GameBoardV
         <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3 lg:hidden">
           {room.categories.map((cat) => (
             <div key={cat.id} className="flex flex-col gap-1.5">
-              <div className="cat-tile rounded-xl px-2 py-2.5 flex items-center justify-center text-center min-h-[48px]">
+              <div
+                className={`cat-tile rounded-xl px-2 py-2.5 flex flex-col items-center justify-center text-center min-h-[48px] ${
+                  cat.pickedByTeam === 'red'
+                    ? 'border-t-2 border-t-rose-400'
+                    : cat.pickedByTeam === 'blue'
+                      ? 'border-t-2 border-t-sky-400'
+                      : ''
+                }`}
+              >
                 <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-white leading-tight line-clamp-2">
                   {cat.name}
                 </span>
+                {cat.pickedByTeam && (
+                  <span
+                    className={`mt-0.5 text-[10px] font-bold tracking-wide ${
+                      cat.pickedByTeam === 'red' ? 'text-rose-200' : 'text-sky-200'
+                    }`}
+                  >
+                    {cat.pickedByTeam === 'red' ? room.teams.red.name : room.teams.blue.name}
+                  </span>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 {POINT_VALUES.map((pts) => {
@@ -309,11 +326,26 @@ export function GameBoardView({ user, room, send, onLeave, onToast }: GameBoardV
           {room.categories.map((cat) => (
             <div
               key={cat.id}
-              className="cat-tile rounded-xl px-2 py-4 flex items-center justify-center text-center"
+              className={`cat-tile rounded-xl px-2 py-4 flex flex-col items-center justify-center text-center ${
+                cat.pickedByTeam === 'red'
+                  ? 'border-t-[3px] border-t-rose-400'
+                  : cat.pickedByTeam === 'blue'
+                    ? 'border-t-[3px] border-t-sky-400'
+                    : ''
+              }`}
             >
               <span className="text-sm xl:text-base font-extrabold uppercase tracking-wide text-white leading-tight line-clamp-2">
                 {cat.name}
               </span>
+              {cat.pickedByTeam && (
+                <span
+                  className={`mt-1 text-[10px] font-bold tracking-wide ${
+                    cat.pickedByTeam === 'red' ? 'text-rose-200' : 'text-sky-200'
+                  }`}
+                >
+                  {cat.pickedByTeam === 'red' ? room.teams.red.name : room.teams.blue.name}
+                </span>
+              )}
             </div>
           ))}
 

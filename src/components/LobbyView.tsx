@@ -7,6 +7,7 @@ import {
   Eye,
   Heart,
   Link2,
+  Lock,
   LogOut,
   Pencil,
   Play,
@@ -45,9 +46,9 @@ export function LobbyView({ user, room, send, onLeave, onToast }: LobbyViewProps
   const [teamNameDraft, setTeamNameDraft] = useState('');
   const [allCategories, setAllCategories] = useState<CategoryOption[]>([]);
   const [selectedMember, setSelectedMember] = useState<RoomMember | null>(null);
+  const [hostPickTeam, setHostPickTeam] = useState<TeamId>('red');
 
   useEffect(() => {
-    if (!isHost) return;
     let active = true;
     void apiFetch<{ categories: CategoryOption[] }>('/api/categories').then((res) => {
       if (active && res.ok) setAllCategories(res.data.categories);
@@ -55,7 +56,7 @@ export function LobbyView({ user, room, send, onLeave, onToast }: LobbyViewProps
     return () => {
       active = false;
     };
-  }, [isHost]);
+  }, [room.settings.mode, isHost]);
 
   async function copyCode() {
     try {
@@ -115,9 +116,23 @@ export function LobbyView({ user, room, send, onLeave, onToast }: LobbyViewProps
     setSelectedMember(m);
   }
 
+  function toggleTeamCategory(catId: string, team: TeamId) {
+    send({ type: 'lobby:toggle_team_category', categoryId: catId, team });
+  }
+
   const redMembers = room.members.filter((m) => m.isPlaying && m.team === 'red');
   const blueMembers = room.members.filter((m) => m.isPlaying && m.team === 'blue');
   const spectators = room.members.filter((m) => !m.isPlaying);
+  const redCatIds = room.settings.teamCategoryIds?.red ?? [];
+  const blueCatIds = room.settings.teamCategoryIds?.blue ?? [];
+  const activePickTeam: TeamId | null =
+    room.settings.mode === 'team'
+      ? me?.isPlaying && (me.team === 'red' || me.team === 'blue')
+        ? me.team
+        : isHost
+          ? hostPickTeam
+          : null
+      : null;
 
   return (
     <div className="min-h-dvh studio-bg flex flex-col">
@@ -446,6 +461,125 @@ export function LobbyView({ user, room, send, onLeave, onToast }: LobbyViewProps
             </div>
           )}
 
+          {room.settings.mode === 'team' && allCategories.length > 0 && (
+            <div className="rounded-2xl bg-[#0b162c]/95 border border-slate-700/70 p-4 sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-white">Team-Kategorienwahl</h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Jedes Team wählt genau 3 eigene Kategorien – keine Kategorie kann doppelt gewählt werden.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 text-xs font-bold tabular-nums">
+                  <span className="px-2.5 py-1 rounded-lg bg-rose-950/70 border border-rose-500/50 text-rose-200">
+                    {room.teams.red.name}: {redCatIds.length}/3
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-sky-950/70 border border-sky-500/50 text-sky-200">
+                    {room.teams.blue.name}: {blueCatIds.length}/3
+                  </span>
+                </div>
+              </div>
+
+              {isHost && !me?.isPlaying && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-slate-400">Als Host wählen für:</span>
+                  <button
+                    type="button"
+                    onClick={() => setHostPickTeam('red')}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                      hostPickTeam === 'red'
+                        ? 'bg-rose-600 border-rose-300 text-white'
+                        : 'bg-[#060c1a] border-slate-700 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {room.teams.red.name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHostPickTeam('blue')}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                      hostPickTeam === 'blue'
+                        ? 'bg-sky-600 border-sky-300 text-white'
+                        : 'bg-[#060c1a] border-slate-700 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {room.teams.blue.name}
+                  </button>
+                </div>
+              )}
+
+              {activePickTeam && (
+                <p className="text-xs font-medium text-slate-300">
+                  Du wählst aktuell für{' '}
+                  <span className={activePickTeam === 'red' ? 'text-rose-300 font-bold' : 'text-sky-300 font-bold'}>
+                    {activePickTeam === 'red' ? room.teams.red.name : room.teams.blue.name}
+                  </span>
+                  {(() => {
+                    const count = activePickTeam === 'red' ? redCatIds.length : blueCatIds.length;
+                    return count >= 3
+                      ? ' (voll – klicke eine gewählte Kategorie zum Abwählen).'
+                      : ` (${3 - count} weitere wählen).`;
+                  })()}
+                </p>
+              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {allCategories.map((cat) => {
+                  const inRed = redCatIds.includes(cat.id);
+                  const inBlue = blueCatIds.includes(cat.id);
+                  const pickedBy: TeamId | null = inRed ? 'red' : inBlue ? 'blue' : null;
+                  const isMine = activePickTeam !== null && pickedBy === activePickTeam;
+                  const isOther = activePickTeam !== null && pickedBy !== null && pickedBy !== activePickTeam;
+                  const myListFull =
+                    activePickTeam === 'red'
+                      ? redCatIds.length >= 3
+                      : activePickTeam === 'blue'
+                        ? blueCatIds.length >= 3
+                        : true;
+                  const canClick = activePickTeam !== null && !isOther && (isMine || !myListFull);
+
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      disabled={!canClick}
+                      onClick={() => {
+                        if (activePickTeam && canClick) {
+                          toggleTeamCategory(cat.id, activePickTeam);
+                        }
+                      }}
+                      className={`px-3 py-2.5 rounded-xl text-xs font-semibold border transition-all text-left flex items-center justify-between gap-2 min-h-[44px] ${
+                        inRed
+                          ? 'bg-rose-950/75 border-rose-400 text-rose-100'
+                          : inBlue
+                            ? 'bg-sky-950/75 border-sky-400 text-sky-100'
+                            : 'bg-[#060c1a] border-slate-700 text-slate-300'
+                      } ${
+                        canClick
+                          ? 'cursor-pointer hover:brightness-115'
+                          : 'cursor-not-allowed opacity-70'
+                      }`}
+                    >
+                      <span className="line-clamp-2 leading-tight">{cat.name}</span>
+                      {pickedBy ? (
+                        <span
+                          className={`shrink-0 inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                            pickedBy === 'red'
+                              ? 'bg-rose-600/80 text-white'
+                              : 'bg-sky-600/80 text-white'
+                          }`}
+                        >
+                          {isOther ? <Lock className="w-2.5 h-2.5" /> : <Check className="w-2.5 h-2.5" />}
+                          {pickedBy === 'red' ? 'Rot' : 'Blau'}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {spectators.length > 0 && (
             <div className="rounded-xl bg-[#091224] border border-slate-800 px-4 py-3 flex flex-wrap items-center gap-3 text-sm text-slate-300">
               <Eye className="w-4 h-4 text-amber-400 shrink-0" />
@@ -674,8 +808,8 @@ export function LobbyView({ user, room, send, onLeave, onToast }: LobbyViewProps
                 </div>
               </div>
 
-              {/* Category Selection */}
-              {allCategories.length > 0 && (
+              {/* Category Selection (FFA only — in Team mode both teams pick directly in the main panel) */}
+              {room.settings.mode === 'ffa' && allCategories.length > 0 && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-sm font-medium text-slate-200">Kategorien</span>
