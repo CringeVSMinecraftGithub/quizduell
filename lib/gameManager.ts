@@ -1,6 +1,7 @@
 import {
   POINT_VALUES,
   type ActiveQuestionState,
+  type AdminRoomSummary,
   type BoardCell,
   type CategoryRecord,
   type GameMode,
@@ -31,6 +32,9 @@ const RESOLVED_DISPLAY_MS = 3200;
 const CHALLENGE_APPROVED_MS = 3800;
 const CHALLENGE_REJECTED_MS = 2800;
 const PRESENCE_STALE_MS = 12000;
+const CONNECTED_WINDOW_MS = 20000;
+const PUBLIC_ROOM_INACTIVE_MS = 5 * 60 * 1000; // Hide from public list after 5 min inactivity
+const STALE_ROOM_CLEANUP_MS = 2 * 60 * 60 * 1000; // Purge abandoned rooms after 2 hours inactivity
 
 const roomKey = (code: string) => `qd:room:${code}`;
 const ROOMS_INDEX_KEY = 'qd:rooms_index';
@@ -849,6 +853,7 @@ export const gameManager = {
     const codes = Object.keys(indexRaw).filter((c) => /^\d{6}$/.test(c));
     if (codes.length === 0) return [];
 
+    const nowMs = Date.now();
     const loaded = await Promise.all(
       codes.map(async (code) => ({
         code,
@@ -857,16 +862,39 @@ export const gameManager = {
       }))
     );
 
-    const staleCodes: string[] = [];
+    const staleIndexCodes: string[] = [];
+    const expiredRoomDeletes: Promise<unknown>[] = [];
     const summaries: PublicRoomSummary[] = [];
 
     for (const item of loaded) {
       if (!item.room || item.room.members.length === 0) {
-        staleCodes.push(item.code);
+        staleIndexCodes.push(item.code);
         continue;
       }
       const r = item.room;
+      const latestMemberSeen = r.members.reduce((max, m) => Math.max(max, m.lastSeenMs || 0), 0);
+      const lastActivityMs = latestMemberSeen > 0 ? latestMemberSeen : (r.createdAtMs ?? item.indexedAt);
+
+      // Purge long-abandoned rooms automatically from Redis & index
+      if (nowMs - lastActivityMs > STALE_ROOM_CLEANUP_MS) {
+        staleIndexCodes.push(item.code);
+        expiredRoomDeletes.push(store.del(roomKey(item.code)));
+        for (const m of r.members) {
+          expiredRoomDeletes.push(
+            store.get<string>(userRoomKey(m.userId)).then((cur) => {
+              if (cur === item.code) return store.del(userRoomKey(m.userId));
+              return 0;
+            })
+          );
+        }
+        continue;
+      }
+
+      // Never display finished, private, or inactive old rooms in public listings
       if (r.settings.isPublic === false) continue;
+      if (r.phase === 'gameover') continue;
+      if (nowMs - lastActivityMs > PUBLIC_ROOM_INACTIVE_MS) continue;
+
       const host = r.members.find((m) => m.userId === r.hostUserId) ?? r.members[0];
       summaries.push({
         code: r.code,
@@ -883,9 +911,12 @@ export const gameManager = {
       });
     }
 
-    if (staleCodes.length > 0) {
+    if (staleIndexCodes.length > 0 || expiredRoomDeletes.length > 0) {
       try {
-        await store.hdel(ROOMS_INDEX_KEY, ...staleCodes);
+        await Promise.all([
+          ...(staleIndexCodes.length > 0 ? [store.hdel(ROOMS_INDEX_KEY, ...staleIndexCodes)] : []),
+          ...expiredRoomDeletes,
+        ]);
       } catch {
         // Best-effort cleanup
       }
@@ -900,6 +931,112 @@ export const gameManager = {
         return b.createdAtMs - a.createdAtMs;
       })
       .slice(0, 40);
+  },
+
+  async listAllRoomsForAdmin(): Promise<AdminRoomSummary[]> {
+    const store = getStore();
+    const indexRaw = await store.hgetall<Record<string, number | string>>(ROOMS_INDEX_KEY);
+    if (!indexRaw) return [];
+
+    const codes = Object.keys(indexRaw).filter((c) => /^\d{6}$/.test(c));
+    if (codes.length === 0) return [];
+
+    const nowMs = Date.now();
+    const loaded = await Promise.all(
+      codes.map(async (code) => ({
+        code,
+        indexedAt: Number(indexRaw[code]) || 0,
+        room: await loadRoom(code),
+      }))
+    );
+
+    const staleCodes: string[] = [];
+    const summaries: AdminRoomSummary[] = [];
+
+    for (const item of loaded) {
+      if (!item.room || item.room.members.length === 0) {
+        staleCodes.push(item.code);
+        continue;
+      }
+      const r = item.room;
+      const latestMemberSeen = r.members.reduce((max, m) => Math.max(max, m.lastSeenMs || 0), 0);
+      const lastActivityMs = latestMemberSeen > 0 ? latestMemberSeen : (r.createdAtMs ?? item.indexedAt);
+      const connectedCount = r.members.filter((m) => nowMs - m.lastSeenMs < CONNECTED_WINDOW_MS).length;
+      const host = r.members.find((m) => m.userId === r.hostUserId) ?? r.members[0];
+      summaries.push({
+        code: r.code,
+        hostName: host?.name ?? 'Host',
+        hostRole: (host?.role ?? 'user') as UserRole,
+        hostAvatarUrl: host?.avatarUrl ?? null,
+        mode: r.settings.mode,
+        phase: r.phase,
+        memberCount: r.members.length,
+        maxMembers: MAX_MEMBERS,
+        isPublic: r.settings.isPublic !== false,
+        canJoin: r.phase === 'lobby' && r.members.length < MAX_MEMBERS,
+        createdAtMs: r.createdAtMs ?? item.indexedAt,
+        lastActivityMs,
+        connectedCount,
+      });
+    }
+
+    if (staleCodes.length > 0) {
+      try {
+        await store.hdel(ROOMS_INDEX_KEY, ...staleCodes);
+      } catch {
+        // Best-effort cleanup
+      }
+    }
+
+    return summaries
+      .sort((a, b) => b.lastActivityMs - a.lastActivityMs)
+      .slice(0, 80);
+  },
+
+  async deleteRoom(code: string): Promise<{
+    deleted: boolean;
+    code: string;
+    hostName?: string;
+    memberCount?: number;
+    phase?: RoomPhase;
+  }> {
+    const store = getStore();
+    const doDelete = async () => {
+      const room = await loadRoom(code);
+      await Promise.all([
+        store.del(roomKey(code)),
+        store.hdel(ROOMS_INDEX_KEY, code),
+      ]);
+      if (!room) {
+        return { deleted: false, code };
+      }
+      await Promise.all(
+        room.members.map(async (m) => {
+          const cur = await store.get<string>(userRoomKey(m.userId));
+          if (cur === code) {
+            await store.del(userRoomKey(m.userId));
+          }
+        })
+      );
+      const host = room.members.find((m) => m.userId === room.hostUserId) ?? room.members[0];
+      return {
+        deleted: true,
+        code,
+        hostName: host?.name ?? 'Host',
+        memberCount: room.members.length,
+        phase: room.phase,
+      };
+    };
+
+    try {
+      return await withRoomLock(code, doDelete);
+    } catch (err) {
+      // Allow force-cleanup even if a lock is transiently contended
+      if (err instanceof Error && err.message === 'ROOM_BUSY') {
+        return await doDelete();
+      }
+      throw err;
+    }
   },
 
   async getRoomSnapshot(

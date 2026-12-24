@@ -69,6 +69,10 @@ export function canDeleteSanctions(role: UserRole): boolean {
   return role === 'founder' || role === 'manager';
 }
 
+export function canManageRooms(role: UserRole): boolean {
+  return role === 'founder' || role === 'manager' || role === 'admin';
+}
+
 export function getAssignableRoles(actorRole: UserRole): UserRole[] {
   if (actorRole === 'founder') return ['manager', 'admin', 'moderator', 'user'];
   if (actorRole === 'manager') return ['admin', 'moderator', 'user'];

@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Globe2, RefreshCw, Users, X } from 'lucide-react';
-import type { PublicRoomSummary } from '../types';
+import { ArrowRight, Globe2, RefreshCw, Trash2, Users, X } from 'lucide-react';
+import type { PublicRoomSummary, UserRole } from '../types';
 import { apiFetch } from '../lib/api';
+import { canManageRooms } from '../lib/roles';
 import { PlayerAvatar, RoleBadgeIcon } from '../lib/avatars';
+import { ConfirmModal } from './ConfirmModal';
 
 interface PublicRoomsModalProps {
+  userRole?: UserRole;
   onClose: () => void;
   onJoinRoom: (code: string) => void;
+  onRoomDeleted?: (code: string) => void;
 }
 
 const PHASE_META: Record<PublicRoomSummary['phase'], { label: string; cls: string }> = {
@@ -15,10 +19,13 @@ const PHASE_META: Record<PublicRoomSummary['phase'], { label: string; cls: strin
   gameover: { label: 'Beendet', cls: 'bg-slate-900 border-slate-600 text-slate-300' },
 };
 
-export function PublicRoomsModal({ onClose, onJoinRoom }: PublicRoomsModalProps) {
+export function PublicRoomsModal({ userRole, onClose, onJoinRoom, onRoomDeleted }: PublicRoomsModalProps) {
+  const canDelete = userRole ? canManageRooms(userRole) : false;
   const [rooms, setRooms] = useState<PublicRoomSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [deletingCode, setDeletingCode] = useState<string | null>(null);
+  const [confirmRoom, setConfirmRoom] = useState<PublicRoomSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadRooms = useCallback(async (isManual = false) => {
@@ -34,6 +41,25 @@ export function PublicRoomsModal({ onClose, onJoinRoom }: PublicRoomsModalProps)
     setRefreshing(false);
   }, []);
 
+  const handleConfirmDelete = useCallback(async () => {
+    if (!confirmRoom) return;
+    const targetCode = confirmRoom.code;
+    setConfirmRoom(null);
+    setDeletingCode(targetCode);
+    setError(null);
+    const res = await apiFetch<{ ok: boolean; code: string; deleted: boolean }>(
+      `/api/admin/rooms/${targetCode}`,
+      { method: 'DELETE' }
+    );
+    setDeletingCode(null);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setRooms((prev) => prev.filter((r) => r.code !== targetCode));
+    onRoomDeleted?.(targetCode);
+  }, [confirmRoom, onRoomDeleted]);
+
   useEffect(() => {
     void loadRooms(false);
     const id = setInterval(() => {
@@ -46,11 +72,11 @@ export function PublicRoomsModal({ onClose, onJoinRoom }: PublicRoomsModalProps)
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !confirmRoom) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [onClose, confirmRoom]);
 
   return (
     <div
@@ -121,6 +147,7 @@ export function PublicRoomsModal({ onClose, onJoinRoom }: PublicRoomsModalProps)
               {rooms.map((r) => {
                 const phaseMeta = PHASE_META[r.phase];
                 const isFull = r.memberCount >= r.maxMembers;
+                const isDeleting = deletingCode === r.code;
                 return (
                   <div
                     key={r.code}
@@ -153,24 +180,41 @@ export function PublicRoomsModal({ onClose, onJoinRoom }: PublicRoomsModalProps)
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={!r.canJoin}
-                      onClick={() => {
-                        onClose();
-                        onJoinRoom(r.code);
-                      }}
-                      className={`shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold min-h-[42px] transition-all ${
-                        r.canJoin
-                          ? 'point-tile text-white cursor-pointer hover:brightness-110'
-                          : 'bg-slate-800 border border-slate-700 text-slate-400 cursor-not-allowed'
-                      }`}
-                    >
-                      <span>
-                        {r.canJoin ? 'Beitreten' : isFull ? 'Voll' : r.phase === 'playing' ? 'Läuft' : 'Beendet'}
-                      </span>
-                      {r.canJoin && <ArrowRight className="w-4 h-4" />}
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {canDelete && (
+                        <button
+                          type="button"
+                          disabled={isDeleting}
+                          onClick={() => setConfirmRoom(r)}
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-sm font-bold min-h-[42px] bg-rose-950/80 border border-rose-500/60 hover:bg-rose-900/80 hover:border-rose-400 text-rose-200 transition-colors cursor-pointer disabled:opacity-50"
+                          title="Raum beenden und löschen"
+                          aria-label={`Raum ${r.code} beenden und löschen`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                          <span className="sm:hidden lg:inline">
+                            {isDeleting ? 'Lösche…' : 'Beenden'}
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={!r.canJoin || isDeleting}
+                        onClick={() => {
+                          onClose();
+                          onJoinRoom(r.code);
+                        }}
+                        className={`flex-1 sm:flex-none shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold min-h-[42px] transition-all ${
+                          r.canJoin && !isDeleting
+                            ? 'point-tile text-white cursor-pointer hover:brightness-110'
+                            : 'bg-slate-800 border border-slate-700 text-slate-400 cursor-not-allowed'
+                        }`}
+                      >
+                        <span>
+                          {r.canJoin ? 'Beitreten' : isFull ? 'Voll' : r.phase === 'playing' ? 'Läuft' : 'Beendet'}
+                        </span>
+                        {r.canJoin && <ArrowRight className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -178,6 +222,16 @@ export function PublicRoomsModal({ onClose, onJoinRoom }: PublicRoomsModalProps)
           )}
         </div>
       </div>
+
+      {confirmRoom && (
+        <ConfirmModal
+          title={`Raum ${confirmRoom.code} beenden?`}
+          description={`Der Raum von ${confirmRoom.hostName} (${confirmRoom.memberCount} Spieler) wird sofort beendet, dauerhaft gelöscht und aus den öffentlichen Räumen entfernt.`}
+          confirmLabel="Beenden & löschen"
+          onConfirm={() => void handleConfirmDelete()}
+          onCancel={() => setConfirmRoom(null)}
+        />
+      )}
     </div>
   );
 }

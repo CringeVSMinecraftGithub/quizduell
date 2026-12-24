@@ -512,6 +512,10 @@ export default function App() {
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenLeaderboard={() => setLeaderboardOpen(true)}
           onLogout={() => void handleLogout()}
+          onRoomDeleted={(deletedCode) => {
+            setActiveRoomCode((prev) => (prev === deletedCode ? null : prev));
+            showToast(`Raum ${deletedCode} wurde beendet und gelöscht.`);
+          }}
         />
       ) : room.phase === 'lobby' ? (
         <LobbyView

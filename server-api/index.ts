@@ -13,6 +13,7 @@ import {
   canDeleteSanctions,
   canManageAccounts,
   canManageContent,
+  canManageRooms,
   canModerateTarget,
   canViewModeration,
   FOUNDER_USERNAME_LOWER,
@@ -763,6 +764,37 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
       if (pathname === '/api/admin/audit' && method === 'GET') {
         const logs = await db.listAuditLogs(60);
         sendJson(res, 200, { logs });
+        return;
+      }
+
+      // --- Room Management (strictly Admin, Manager & Founder only) ---
+      if (pathname === '/api/admin/rooms' && method === 'GET') {
+        if (!canManageRooms(user.role)) {
+          sendJson(res, 403, { error: 'Nur Admin, Manager und Founder dürfen Räume verwalten.' });
+          return;
+        }
+        const rooms = await gameManager.listAllRoomsForAdmin();
+        sendJson(res, 200, { rooms });
+        return;
+      }
+
+      const adminRoomDeleteMatch = pathname.match(/^\/api\/admin\/rooms\/(\d{6})$/);
+      if (adminRoomDeleteMatch && method === 'DELETE') {
+        if (!canManageRooms(user.role)) {
+          sendJson(res, 403, { error: 'Nur Admin, Manager und Founder dürfen Räume beenden und löschen.' });
+          return;
+        }
+        const code = adminRoomDeleteMatch[1];
+        const result = await gameManager.deleteRoom(code);
+        if (result.deleted) {
+          await db.addAuditLog({
+            action: 'room_delete',
+            actor: user,
+            targetLabel: `Raum ${code}`,
+            details: `Beendet & gelöscht (Host: ${result.hostName ?? 'Unbekannt'}, ${result.memberCount ?? 0} Spieler, Phase: ${result.phase ?? 'unbekannt'})`,
+          });
+        }
+        sendJson(res, 200, { ok: true, code, deleted: result.deleted });
         return;
       }
 

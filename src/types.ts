@@ -119,6 +119,11 @@ export interface PublicRoomSummary {
   createdAtMs: number;
 }
 
+export interface AdminRoomSummary extends PublicRoomSummary {
+  lastActivityMs: number;
+  connectedCount: number;
+}
+
 export interface RoomMember {
   userId: string;
   name: string;
@@ -298,6 +303,7 @@ export type AuditAction =
   | 'report_resolve'
   | 'sanction_delete'
   | 'category_delete'
+  | 'room_delete'
   | 'questions_import';
 
 export interface AuditLogEntry {

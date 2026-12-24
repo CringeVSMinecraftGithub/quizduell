@@ -7,9 +7,11 @@ import {
   Download,
   Flag,
   FolderPlus,
+  Globe2,
   ImagePlus,
   Pencil,
   Plus,
+  RefreshCw,
   Shield,
   ShieldCheck,
   Trash2,
@@ -20,6 +22,7 @@ import {
 } from 'lucide-react';
 import {
   POINT_VALUES,
+  type AdminRoomSummary,
   type AuditAction,
   type AuditLogEntry,
   type CategoryRecord,
@@ -36,6 +39,7 @@ import {
   canDeleteSanctions,
   canManageAccounts,
   canManageContent,
+  canManageRooms,
   canModerateTarget,
   canViewModeration,
   getAssignableRoles,
@@ -80,6 +84,7 @@ const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   report_resolve: 'Meldung bearbeitet',
   sanction_delete: 'Sanktion gelöscht',
   category_delete: 'Kategorie gelöscht',
+  room_delete: 'Raum beendet',
   questions_import: 'Fragen importiert',
 };
 
@@ -113,14 +118,18 @@ export function SettingsModal({
   const canModerate = canViewModeration(user.role);
   const canAccounts = canManageAccounts(user.role);
   const canContent = canManageContent(user.role);
+  const canRooms = canManageRooms(user.role);
   const canRoles = canAssignRoles(user.role);
   const canDeleteSanc = canDeleteSanctions(user.role);
   const assignableRoles = getAssignableRoles(user.role);
 
   const [tab, setTab] = useState<'profile' | 'admin'>('profile');
-  const [adminSub, setAdminSub] = useState<'reports' | 'questions' | 'categories' | 'accounts' | 'audit'>(
+  const [adminSub, setAdminSub] = useState<'reports' | 'rooms' | 'questions' | 'categories' | 'accounts' | 'audit'>(
     !canContent || openReportCount > 0 ? 'reports' : 'questions'
   );
+  const [adminRooms, setAdminRooms] = useState<AdminRoomSummary[]>([]);
+  const [roomsLoading, setRoomsLoading] = useState(false);
+  const [deletingRoomCode, setDeletingRoomCode] = useState<string | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
   const [importingQuestions, setImportingQuestions] = useState(false);
@@ -222,11 +231,49 @@ export function SettingsModal({
     }
   }, [canModerate]);
 
+  const loadAdminRooms = useCallback(async () => {
+    if (!canRooms) return;
+    setRoomsLoading(true);
+    const res = await apiFetch<{ rooms: AdminRoomSummary[] }>('/api/admin/rooms');
+    setRoomsLoading(false);
+    if (res.ok) {
+      setAdminRooms(res.data.rooms);
+    } else {
+      setAdminError(res.error);
+    }
+  }, [canRooms]);
+
+  const handleDeleteAdminRoom = useCallback(async (code: string) => {
+    setDeletingRoomCode(code);
+    setAdminError(null);
+    setAdminNotice(null);
+    const res = await apiFetch<{ ok: boolean; code: string; deleted: boolean }>(
+      `/api/admin/rooms/${code}`,
+      { method: 'DELETE' }
+    );
+    setDeletingRoomCode(null);
+    if (!res.ok) {
+      setAdminError(res.error);
+      return;
+    }
+    setAdminRooms((prev) => prev.filter((r) => r.code !== code));
+    setAdminNotice(`Raum ${code} wurde beendet und gelöscht.`);
+  }, []);
+
   useEffect(() => {
     if (tab === 'admin' && canModerate) {
       void loadAdminOverview();
+      if (canRooms) {
+        void loadAdminRooms();
+      }
     }
-  }, [tab, canModerate, loadAdminOverview]);
+  }, [tab, canModerate, canRooms, loadAdminOverview, loadAdminRooms]);
+
+  useEffect(() => {
+    if (tab === 'admin' && adminSub === 'rooms' && canRooms) {
+      void loadAdminRooms();
+    }
+  }, [tab, adminSub, canRooms, loadAdminRooms]);
 
   useEffect(() => {
     if (tab === 'admin' && adminSub === 'audit' && canModerate) {
@@ -847,6 +894,20 @@ export function SettingsModal({
                   <Flag className="w-4 h-4" />
                   Beschwerden ({currentOpenCount})
                 </button>
+                {canRooms && (
+                  <button
+                    type="button"
+                    onClick={() => setAdminSub('rooms')}
+                    className={`px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer border flex items-center gap-1.5 ${
+                      adminSub === 'rooms'
+                        ? 'bg-[#1a4380] border-sky-400 text-white'
+                        : 'bg-[#060c1a] border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    <Globe2 className="w-4 h-4" />
+                    Räume ({adminRooms.length})
+                  </button>
+                )}
                 {canContent && (
                   <>
                     <button
@@ -1723,6 +1784,114 @@ export function SettingsModal({
                       );
                     })}
                   </div>
+                </div>
+              )}
+
+              {/* Moderation: Rooms */}
+              {adminSub === 'rooms' && canRooms && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
+                      <Globe2 className="w-4 h-4 text-sky-300" />
+                      Aktive & gespeicherte Räume
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => void loadAdminRooms()}
+                      disabled={roomsLoading}
+                      className="inline-flex items-center gap-1.5 text-xs text-sky-300 hover:text-sky-200 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${roomsLoading ? 'animate-spin' : ''}`} />
+                      Aktualisieren
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Alte inaktive und beendete Räume werden automatisch aus den öffentlichen Räumen ausgeblendet. Hier kannst du jeden Raum sofort beenden und dauerhaft löschen.
+                  </p>
+                  {roomsLoading ? (
+                    <div className="py-8 text-center text-sm text-slate-400">Lade Räume…</div>
+                  ) : adminRooms.length === 0 ? (
+                    <div className="rounded-xl bg-[#060c1a] border border-slate-800 px-4 py-6 text-center text-sm text-slate-400">
+                      Aktuell sind keine Räume gespeichert.
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+                      {adminRooms.map((r) => {
+                        const phaseLabel =
+                          r.phase === 'lobby' ? 'Lobby' : r.phase === 'playing' ? 'Läuft' : 'Beendet';
+                        const phaseCls =
+                          r.phase === 'lobby'
+                            ? 'bg-emerald-950/80 border-emerald-400/60 text-emerald-200'
+                            : r.phase === 'playing'
+                            ? 'bg-amber-950/80 border-amber-400/60 text-amber-200'
+                            : 'bg-slate-900 border-slate-600 text-slate-300';
+                        const isInactive = Date.now() - r.lastActivityMs > 5 * 60 * 1000;
+                        const isDeleting = deletingRoomCode === r.code;
+                        return (
+                          <div
+                            key={r.code}
+                            className="rounded-xl bg-[#060c1a] border border-slate-800 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <PlayerAvatar src={r.hostAvatarUrl} name={r.hostName} size="sm" />
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-bold text-white text-sm truncate max-w-[160px]">
+                                    {r.hostName}
+                                  </span>
+                                  <RoleBadgeIcon role={r.hostRole} size="xs" />
+                                  <span className="font-mono text-xs text-sky-300 tracking-widest bg-sky-950/70 border border-sky-500/35 px-1.5 py-0.5 rounded">
+                                    {r.code}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5 flex-wrap text-xs">
+                                  <span className={`px-2 py-0.5 rounded border font-semibold ${phaseCls}`}>
+                                    {phaseLabel}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">
+                                    {r.isPublic ? 'Öffentlich' : 'Privat'}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">
+                                    {r.mode === 'team' ? 'Team' : 'FFA'}
+                                  </span>
+                                  <span className="text-slate-300 font-mono tabular-nums">
+                                    {r.memberCount}/{r.maxMembers} Spieler ({r.connectedCount} online)
+                                  </span>
+                                  {isInactive && (
+                                    <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-400">
+                                      Inaktiv
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-slate-500 tabular-nums">
+                                  Zuletzt aktiv: {formatDateTime(new Date(r.lastActivityMs).toISOString())}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={isDeleting}
+                              onClick={() =>
+                                setPendingConfirm({
+                                  title: `Raum ${r.code} beenden?`,
+                                  description: `Der Raum von ${r.hostName} (${r.memberCount} Spieler) wird sofort beendet, dauerhaft gelöscht und aus den öffentlichen Räumen entfernt.`,
+                                  confirmLabel: 'Beenden & löschen',
+                                  onConfirm: () => {
+                                    setPendingConfirm(null);
+                                    void handleDeleteAdminRoom(r.code);
+                                  },
+                                })
+                              }
+                              className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-950/80 border border-rose-500/60 hover:bg-rose-900/80 hover:border-rose-400 text-rose-200 text-xs font-bold cursor-pointer disabled:opacity-50 min-h-[38px]"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>{isDeleting ? 'Lösche…' : 'Beenden & Löschen'}</span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 

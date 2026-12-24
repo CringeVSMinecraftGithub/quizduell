@@ -16,6 +16,7 @@ interface StartScreenProps {
   onOpenSettings: () => void;
   onOpenLeaderboard: () => void;
   onLogout: () => void;
+  onRoomDeleted?: (code: string) => void;
 }
 
 export function StartScreen({
@@ -26,6 +27,7 @@ export function StartScreen({
   onOpenSettings,
   onOpenLeaderboard,
   onLogout,
+  onRoomDeleted,
 }: StartScreenProps) {
   const [joinCode, setJoinCode] = useState('');
   const [creating, setCreating] = useState(false);
@@ -210,8 +212,10 @@ export function StartScreen({
 
       {publicRoomsOpen && (
         <PublicRoomsModal
+          userRole={user.role}
           onClose={() => setPublicRoomsOpen(false)}
           onJoinRoom={(code) => onEnterRoom(code)}
+          onRoomDeleted={onRoomDeleted}
         />
       )}
     </div>
